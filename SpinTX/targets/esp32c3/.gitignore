@@ -1,0 +1,4 @@
+# Generated from sdkconfig.defaults on first build / menuconfig.
+# Persist config changes with `idf.py save-defconfig`.
+sdkconfig
+sdkconfig.old

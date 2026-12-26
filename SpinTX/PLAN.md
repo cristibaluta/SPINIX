@@ -90,7 +90,7 @@ Pin numbers: ESP in `platform/esp_idf/board_pins.c`; Zephyr in devicetree aliase
 
 ### Phase 0: baseline (ESP, before any refactor)
 - [x] 1. Move the ESP-IDF project into `targets/esp32c3/`, sources into `core/` and `platform/esp_idf/` (with `sources.cmake` in each); fix the `EXTRA_COMPONENT_DIRS` path to rc_ble; `idf.py build` passes. Note: files in `core/` still contain ESP code until Phase 1.
-- [ ] 1b. Generate `targets/esp32c3/sdkconfig.defaults` (`idf.py save-defconfig`) and decide whether `sdkconfig` stays tracked.
+- [x] 1b. Generate `targets/esp32c3/sdkconfig.defaults` (`idf.py save-defconfig`) and decide whether `sdkconfig` stays tracked. (Defaults: target esp32c3, BT + NimBLE; a config regenerated from them is identical to the old `sdkconfig`. `sdkconfig` / `sdkconfig.old` are now untracked via `targets/esp32c3/.gitignore`.)
 - [x] 2. Fix the bugs listed in Findings: call `data_init()`; split speed into `gps_speed_kmh` / `wheel_speed_kmh` (float); hall ISR safety + zero-interval guard; resolve pin conflicts; size task stacks; don't abort on missing sensor; start the storage task. (Stacks: 4096 B, BLE 8192 B; GPIO ISR service installed once in `app_main`. See "Still open after step 2".)
 - [ ] 3. Flash and record a baseline: each sensor's values in logs, BLE command round-trip. This is the reference for "no behavior change" in later phases.
 
