@@ -1,0 +1,24 @@
+/* External sensors on the XIAO I2C pins (D4 = SDA, D5 = SCL). Both are optional:
+ * a missing chip is reported at boot and the app runs without it.
+ */
+
+/ {
+	aliases {
+		env-sensor = &aht20;
+		baro-sensor = &dps310;
+	};
+};
+
+&xiao_i2c {
+	status = "okay";
+
+	aht20: aht20@38 {
+		compatible = "aosong,aht20";
+		reg = <0x38>;
+	};
+
+	dps310: dps310@76 {
+		compatible = "infineon,dps310";
+		reg = <0x76>;
+	};
+};

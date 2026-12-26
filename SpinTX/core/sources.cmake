@@ -1,9 +1,18 @@
 # Portable application sources, shared by every target build.
-# Included from each target's CMake; defines CORE_SRCS and CORE_INCLUDE_DIRS.
+# Included from each target's CMake; defines:
+#   CORE_PORTABLE_SRCS  files that use only hal/*.h + the C library (built by every target)
+#   CORE_SRCS           all core files; the rest still use ESP-IDF APIs until Phase 1 ports them
+#   CORE_INCLUDE_DIRS   core + hal include dirs
 
 set(CORE_DIR ${CMAKE_CURRENT_LIST_DIR})
+get_filename_component(HAL_DIR "${CORE_DIR}/../hal" ABSOLUTE)
+
+set(CORE_PORTABLE_SRCS
+    ${CORE_DIR}/hal_err.c
+)
 
 set(CORE_SRCS
+    ${CORE_PORTABLE_SRCS}
     ${CORE_DIR}/data.c
     ${CORE_DIR}/settings.c
     ${CORE_DIR}/sensors/hall.c
@@ -22,4 +31,5 @@ set(CORE_INCLUDE_DIRS
     ${CORE_DIR}
     ${CORE_DIR}/sensors
     ${CORE_DIR}/tasks
+    ${HAL_DIR}
 )

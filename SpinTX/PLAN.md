@@ -1,7 +1,10 @@
 # Plan: Portable core + HAL for ESP32-C3 and nRF52840 (Seeed XIAO nRF52840)
 
-Status: not started. Tick steps as they complete.
+Status: Phase 0 steps 1, 1b, 2 done; step 4 done. Working on Phase 3 bring-up early (see "Order" below). Tick steps as they complete.
 Background on Zephyr / nRF Connect SDK: [docs/zephyr-vs-ios.md](docs/zephyr-vs-ios.md).
+
+## Order (updated)
+No ESP32-C3 board and no sensors are available right now, only a XIAO nRF52840. So: step 4 (HAL headers) -> Phase 3 bring-up (steps 14-16) against the HAL -> back to Phase 1 ESP refactor (steps 5-10) when the ESP board is back. Step 3 (ESP baseline) is deferred; until then the reference is the code as of Phase 0 step 2.
 
 ## Decisions
 - First-party SDK per MCU: ESP-IDF for ESP32-C3, nRF Connect SDK (Zephyr) for nRF52840. No third-party code or workarounds on the nRF side.
@@ -10,6 +13,10 @@ Background on Zephyr / nRF Connect SDK: [docs/zephyr-vs-ios.md](docs/zephyr-vs-i
 - Sensors: domain interface `sensors.h`; ESP uses esp-idf-lib, nRF uses Zephyr sensor API.
 - Current deliverable: Phases 0-2 (ESP only). nRF build is Phase 3.
 - nRF hardware: Seeed XIAO nRF52840. Community board (not Nordic DK), ships with a UF2 bootloader; the standard flow is flashing/debugging over SWD with a J-Link-compatible probe.
+  - Development: XIAO nRF52840 (plain). Final product: XIAO nRF52840 Sense, whose IMU is meant to wake the device from deep sleep. Both are variants of the same Zephyr board, so the app stays the same and only the board target changes.
+  - Flashing: USB only, through the UF2 bootloader (`west flash` with the uf2 runner, or copy `zephyr.uf2` to the drive). No SWD probe, so no on-chip debugger; logs go over USB CDC ACM.
+  - SDK: nRF Connect SDK v3.4.3 (LTS) in `~/ncs`.
+- Sensors may be absent (none connected during development): every sensor is probed at startup, a missing one logs a warning and is skipped, and the app keeps running. I2C sensors: probe on init (`sensors_init()` returns a mask of the ones found). GPS: warn if no NMEA line arrives within a timeout. Hall sensors and the presence sensor are plain GPIO inputs and can't be detected.
 
 ## Findings (current code)
 
@@ -92,10 +99,10 @@ Pin numbers: ESP in `platform/esp_idf/board_pins.c`; Zephyr in devicetree aliase
 - [x] 1. Move the ESP-IDF project into `targets/esp32c3/`, sources into `core/` and `platform/esp_idf/` (with `sources.cmake` in each); fix the `EXTRA_COMPONENT_DIRS` path to rc_ble; `idf.py build` passes. Note: files in `core/` still contain ESP code until Phase 1.
 - [x] 1b. Generate `targets/esp32c3/sdkconfig.defaults` (`idf.py save-defconfig`) and decide whether `sdkconfig` stays tracked. (Defaults: target esp32c3, BT + NimBLE; a config regenerated from them is identical to the old `sdkconfig`. `sdkconfig` / `sdkconfig.old` are now untracked via `targets/esp32c3/.gitignore`.)
 - [x] 2. Fix the bugs listed in Findings: call `data_init()`; split speed into `gps_speed_kmh` / `wheel_speed_kmh` (float); hall ISR safety + zero-interval guard; resolve pin conflicts; size task stacks; don't abort on missing sensor; start the storage task. (Stacks: 4096 B, BLE 8192 B; GPIO ISR service installed once in `app_main`. See "Still open after step 2".)
-- [ ] 3. Flash and record a baseline: each sensor's values in logs, BLE command round-trip. This is the reference for "no behavior change" in later phases.
+- [ ] 3. Flash and record a baseline: each sensor's values in logs, BLE command round-trip. This is the reference for "no behavior change" in later phases. (Deferred: no ESP board right now.)
 
 ### Phase 1: scaffolding + ESP refactor onto HAL, no behavior change (depends on Phase 0)
-- [ ] 4. Create `hal/`; add HAL headers (`core/`, `platform/esp_idf/`, `sources.cmake` already exist from step 1).
+- [x] 4. Create `hal/`; add HAL headers (`core/`, `platform/esp_idf/`, `sources.cmake` already exist from step 1). Done: `hal_types.h` (negative `HAL_ERR_*` codes), `hal_os.h`, `hal_log.h`, `hal_gpio.h` (logical pins, active-level semantics), `hal_uart.h`, `hal_kv.h`, `hal_fs.h` (int handles), `hal_led.h`, `sensors.h` (probe mask), `ble_transport.h`, `platform.h`. Types and macros that need SDK types (task/mutex/queue storage, `HAL_TASK_DEFINE`, `HAL_ISR_ATTR`, `APP_LOG*`) come from `platform/<sdk>/hal_port.h`, which each platform provides.
 - [ ] 5. Implement `hal_os`, `hal_log`, `hal_gpio`, `hal_uart` in `platform/esp_idf`; add `platform_init()` (GPIO ISR service, `i2cdev_init`, NVS init).
 - [ ] 6. Replace SDK calls with HAL in `core/`: `data.c`, `settings.c` (RAM cache + `hal_kv`), `sensors/hall.c`, `sensors/ld2410c.c`, `tasks/task_buttons.c`, `tasks/task_speed_cadence.c`, `tasks/task_rgb_led.c`, `tasks/task_storage.c`.
 - [ ] 7. Split `nmea_parser`: pure decoder (bytes in -> `gps_fix_t` out); UART read loop moves to `task_gps` via `hal_uart`; drop `esp_event`.
@@ -111,6 +118,7 @@ Pin numbers: ESP in `platform/esp_idf/board_pins.c`; Zephyr in devicetree aliase
 ### Phase 3: nRF52840 bring-up (later)
 - [ ] 14. Install nRF Connect SDK + toolchain via nRF Connect for VS Code; confirm the XIAO board target name for that NCS version.
 - [ ] 15. Create `targets/nrf52840/` (CMakeLists.txt, prj.conf, overlay with aliases for logical pins, I2C sensors, GPS UART). First build with only `hal_os` + `hal_log`: boot, log, blink.
+  - Written (not built yet): `targets/nrf52840/` (CMakeLists builds `CORE_PORTABLE_SRCS` only, `prj.conf`, `boards/xiao_ble.overlay` with AHT20 @0x38 + DPS310 @0x76 on `xiao_i2c`, aliases `env-sensor`/`baro-sensor`), `platform/zephyr/{platform.c, hal_led.c, sensors.c, sources.cmake}`. Bring-up `main.c`: probe sensors (warn if missing), blink green, log readings.
 - [ ] 16. Add `hal_gpio`, `hal_uart`, `sensors.h` (check in-tree drivers for AHT20 / DPS310 in that NCS version), `hal_kv` (settings), `hal_fs` (LittleFS on QSPI flash).
 - [ ] 17. `ble_transport` with Zephyr GATT: same 128-bit UUIDs; raise ATT MTU (`CONFIG_BT_L2CAP_TX_MTU`, `CONFIG_BT_BUF_ACL_RX_SIZE`); `CONFIG_CBPRINTF_FP_SUPPORT` for float logs.
 - [ ] 18. Flash over SWD; compare against the Phase 0 baseline.
@@ -130,8 +138,9 @@ Pin numbers: ESP in `platform/esp_idf/board_pins.c`; Zephyr in devicetree aliase
 ## Scope
 - Included: Phase 0 bug fixes, ESP refactor onto HAL, BLE transport split, folder + CMake layout. Phase 3 outlined only.
 - Excluded for now: e-ink (`ssd1681`), magnetometer (`qmc5883l`), heart rate, firmware updates (MCUboot / ESP OTA).
+- Later (final hardware): deep sleep on the XIAO nRF52840 Sense, woken by the IMU (motion interrupt on a GPIO, nRF52840 System OFF).
 
 ## Open questions
 1. `rc_ble`: keep external + patch (recommended if shared with other projects) vs copy into `platform/esp_idf/`.
 2. Move baro into `task_weather` (recommended) vs keep in `task_gps` behind `sensors.h`.
-3. nRF dev hardware: develop on an nRF52840 DK (built-in J-Link) and then port to XIAO, or use the XIAO directly with an external SWD probe?
+3. ~~nRF dev hardware~~ Decided: XIAO nRF52840 directly, flashed over USB (UF2). An SWD probe can be added later for debugging.
