@@ -15,7 +15,6 @@ void task_weather(void *params) {
     }
 
     while (1) {
-        printf("Free stack 1: %u\n", uxTaskGetStackHighWaterMark(NULL));
         aht_data_t data = read_aht();
         if (data.valid) {
             data_set_temperature(data.temperature, data.humidity);

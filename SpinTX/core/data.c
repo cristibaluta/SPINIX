@@ -9,12 +9,12 @@ void data_init(void) {
     s_mutex = xSemaphoreCreateMutex();
 }
 
-void data_set_gps(float lat, float lon, float altitude, float speed) {
+void data_set_gps(float lat, float lon, float altitude, float speed_kmh) {
     if (xSemaphoreTake(s_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
         s_data.lat = lat;
         s_data.lon = lon;
         s_data.altitude = altitude;
-        s_data.speed = speed;
+        s_data.gps_speed_kmh = speed_kmh;
         xSemaphoreGive(s_mutex);
     }
 }
@@ -41,9 +41,9 @@ void data_set_heart_rate(uint8_t hr) {
     }
 }
 
-void data_set_speed(uint8_t speed) {
+void data_set_wheel_speed(float speed_kmh) {
     if (xSemaphoreTake(s_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-        s_data.speed = speed;
+        s_data.wheel_speed_kmh = speed_kmh;
         xSemaphoreGive(s_mutex);
     }
 }

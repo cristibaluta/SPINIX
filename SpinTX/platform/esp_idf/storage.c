@@ -43,22 +43,39 @@ bool storage_init(void) {
         .freq_mhz = 40,
     };
 
+    // TODO: the SPI2 bus is never initialized (spi_bus_initialize) and pins.h has no
+    // MISO pin, so this fails until the flash wiring is defined. Storage is then disabled.
     esp_flash_t *ext_flash = NULL;
-    ESP_ERROR_CHECK(spi_bus_add_flash_device(&ext_flash, &device_config));
-    ESP_ERROR_CHECK(esp_flash_init(ext_flash));
+    esp_err_t err = spi_bus_add_flash_device(&ext_flash, &device_config);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "spi_bus_add_flash_device failed: %s", esp_err_to_name(err));
+        return false;
+    }
+    err = esp_flash_init(ext_flash);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "esp_flash_init failed: %s", esp_err_to_name(err));
+        spi_bus_remove_flash_device(ext_flash);
+        return false;
+    }
 
-    uint32_t flash_size;
-    // Retrieve the size using the official API
-    esp_err_t err = esp_flash_get_size(ext_flash, &flash_size);
-    if (err == ESP_OK) {
-
+    uint32_t flash_size = 0;
+    err = esp_flash_get_size(ext_flash, &flash_size);
+    if (err != ESP_OK || flash_size == 0) {
+        ESP_LOGE(TAG, "esp_flash_get_size failed: %s", esp_err_to_name(err));
+        spi_bus_remove_flash_device(ext_flash);
+        return false;
     }
 
     // register as a partition
-    ESP_ERROR_CHECK(esp_partition_register_external(
+    err = esp_partition_register_external(
         ext_flash, 0, flash_size,
         "spin-tx", ESP_PARTITION_TYPE_DATA,
-        ESP_PARTITION_SUBTYPE_DATA_SPIFFS, NULL));
+        ESP_PARTITION_SUBTYPE_DATA_SPIFFS, NULL);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "esp_partition_register_external failed: %s", esp_err_to_name(err));
+        spi_bus_remove_flash_device(ext_flash);
+        return false;
+    }
 
     // mount LittleFS on it
     esp_vfs_littlefs_conf_t conf = {

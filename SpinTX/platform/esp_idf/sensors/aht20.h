@@ -4,7 +4,7 @@
 
 #include <stdio.h>
 
-#define AHT_TYPE AHT_TYPE_AHT1x
+#define AHT_TYPE AHT_TYPE_AHT20
 #define AHT_TAG "AHT_TAG"
 #define AHT_ADDR AHT_I2C_ADDRESS_GND
 

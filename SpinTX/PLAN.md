@@ -23,6 +23,18 @@ Background on Zephyr / nRF Connect SDK: [docs/zephyr-vs-ios.md](docs/zephyr-vs-i
 - `settings_get_wheel_diameter()` opens NVS on every call (no RAM cache); settings callbacks run in the BLE host context.
 - `task_storage` not started, `storage_init` commented out. `timestamp` and `heart_rate` never set.
 - `data.h` uses `uint8_t` without `<stdint.h>`.
+- Found during step 2 (fixed):
+  - `nmea_parser.c`: no `CONFIG_NMEA_STATEMENT_*` defined -> no sentence was decoded and every line posted an empty `GPS_UPDATE` (lat/lon always 0). GGA + RMC now enabled; fixes without `valid` are ignored.
+  - `nmea_parser.c`: `item_str[16]` and the line buffer had no bounds check (overflow on a long/garbage line).
+  - `PIN_LED` and `PIN_LED_RGB` are both GPIO 8: `task_buttons` drove it as a plain output while `task_rgb_led` drives the WS2812 through RMT. Button task no longer touches it.
+  - `configure_button()` was never called.
+  - `aht20.h` used `AHT_TYPE_AHT1x` for an AHT20 (different init command).
+  - `storage.c`: `ESP_ERROR_CHECK`s rebooted the device; `flash_size` could be used uninitialized.
+- Still open after step 2:
+  - Hall sensors have no pins (`-1`, disabled). GPIO 0-10, 20, 21 are all assigned; free pins must be chosen when wiring.
+  - External flash: SPI2 bus never initialized (`spi_bus_initialize`) and no MISO pin in `pins.h` -> `task_storage` logs an error and exits.
+  - Unused `configure_buttons()` (3 buttons) uses GPIO 2/3/4, which clash with flash CS / SPI DC / SPI CLK.
+  - `settings` NVS-per-call, `timestamp` / `heart_rate` never set (unchanged).
 
 ### Portability
 - ESP-specific APIs used in ~15 files: FreeRTOS, esp_log, esp_timer, driver/gpio + IRAM_ATTR (hall, buttons, ld2410c), NVS (settings), esp_flash + littlefs (storage), uart + esp_event (nmea_parser), i2cdev + aht/dps310 (aht20.c, task_gps.c), led_strip (task_rgb_led).
@@ -79,7 +91,7 @@ Pin numbers: ESP in `platform/esp_idf/board_pins.c`; Zephyr in devicetree aliase
 ### Phase 0: baseline (ESP, before any refactor)
 - [x] 1. Move the ESP-IDF project into `targets/esp32c3/`, sources into `core/` and `platform/esp_idf/` (with `sources.cmake` in each); fix the `EXTRA_COMPONENT_DIRS` path to rc_ble; `idf.py build` passes. Note: files in `core/` still contain ESP code until Phase 1.
 - [ ] 1b. Generate `targets/esp32c3/sdkconfig.defaults` (`idf.py save-defconfig`) and decide whether `sdkconfig` stays tracked.
-- [ ] 2. Fix the bugs listed in Findings: call `data_init()`; split speed into `gps_speed_kmh` / `wheel_speed_kmh` (float); hall ISR safety + zero-interval guard; resolve pin conflicts; size task stacks; don't abort on missing sensor; start the storage task.
+- [x] 2. Fix the bugs listed in Findings: call `data_init()`; split speed into `gps_speed_kmh` / `wheel_speed_kmh` (float); hall ISR safety + zero-interval guard; resolve pin conflicts; size task stacks; don't abort on missing sensor; start the storage task. (Stacks: 4096 B, BLE 8192 B; GPIO ISR service installed once in `app_main`. See "Still open after step 2".)
 - [ ] 3. Flash and record a baseline: each sensor's values in logs, BLE command round-trip. This is the reference for "no behavior change" in later phases.
 
 ### Phase 1: scaffolding + ESP refactor onto HAL, no behavior change (depends on Phase 0)

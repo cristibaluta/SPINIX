@@ -1,6 +1,7 @@
 #include "task_rgb_led.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "esp_log.h"
 #include "driver/gpio.h"
 #include "pins.h"
 #include "data.h"
@@ -28,8 +29,12 @@ void task_rgb_led(void *params) {
     led_strip_rmt_config_t rmt_config = {
         .resolution_hz = 10 * 1000 * 1000,
     };
-    led_strip_handle_t strip;
-    led_strip_new_rmt_device(&strip_config, &rmt_config, &strip);
+    led_strip_handle_t strip = NULL;
+    esp_err_t err = led_strip_new_rmt_device(&strip_config, &rmt_config, &strip);
+    if (err != ESP_OK) {
+        ESP_LOGE("RGB_LED", "led_strip init failed: %s", esp_err_to_name(err));
+        vTaskDelete(NULL);
+    }
 
     led_color_t current_color = LED_COLOR_NONE;
 

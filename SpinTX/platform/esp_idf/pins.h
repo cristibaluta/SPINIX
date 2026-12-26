@@ -16,6 +16,8 @@
 #define PIN_BUTTON      9
 
 // LED
+// PIN_LED and PIN_LED_RGB are the same pin: the on-board WS2812 is driven by
+// task_rgb_led through RMT, so nothing else may drive GPIO 8 as a plain output.
 #define PIN_LED         8
 #define PIN_LED_RGB     8
 
@@ -24,8 +26,9 @@
 #define PIN_GPS_RX      20
 
 // Hall sensors
-#define PIN_HALL_WHEEL  0
-#define PIN_HALL_CRANK  0
+// -1 = not connected. GPIO 0 is already PIN_SPI_BUSY; pick free pins when wiring.
+#define PIN_HALL_WHEEL  -1
+#define PIN_HALL_CRANK  -1
 
 // Flash
 #define PIN_FLASH_CS    2

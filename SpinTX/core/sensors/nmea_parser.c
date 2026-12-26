@@ -23,6 +23,12 @@
 #define CONFIG_NMEA_PARSER_TASK_PRIORITY       5
 #define NMEA_PARSER_UART_PORT           UART_NUM_1
 
+// Sentences to decode. GPS_UPDATE is posted once all enabled sentences of a fix
+// have been received. Without any of these nothing is parsed and every line
+// posts an empty GPS_UPDATE.
+#define CONFIG_NMEA_STATEMENT_GGA       1   // position, altitude, fix, satellites
+#define CONFIG_NMEA_STATEMENT_RMC       1   // position, speed, course, date, valid flag
+
 #define NMEA_PARSER_RUNTIME_BUFFER_SIZE (CONFIG_NMEA_PARSER_RING_BUFFER_SIZE / 2)
 #define NMEA_MAX_STATEMENT_ITEM_LENGTH (16)
 #define NMEA_EVENT_LOOP_QUEUE_SIZE (16)
@@ -555,9 +561,11 @@ static esp_err_t gps_decode(esp_gps_t *esp_gps, size_t len)
                 /* Add to CRC */
                 esp_gps->crc ^= (uint8_t)(*d);
             }
-            /* Add character to item */
-            esp_gps->item_str[esp_gps->item_pos++] = *d;
-            esp_gps->item_str[esp_gps->item_pos] = '\0';
+            /* Add character to item, dropping anything past the item buffer */
+            if (esp_gps->item_pos < NMEA_MAX_STATEMENT_ITEM_LENGTH - 1) {
+                esp_gps->item_str[esp_gps->item_pos++] = *d;
+                esp_gps->item_str[esp_gps->item_pos] = '\0';
+            }
         }
         /* Process next character */
         d++;
@@ -573,15 +581,21 @@ static esp_err_t gps_decode(esp_gps_t *esp_gps, size_t len)
 static void esp_handle_uart_pattern(esp_gps_t *esp_gps)
 {
     int pos = uart_pattern_pop_pos(esp_gps->uart_port);
-    if (pos != -1) {
+    if (pos != -1 && pos < NMEA_PARSER_RUNTIME_BUFFER_SIZE - 1) {
         /* read one line(include '\n') */
         int read_len = uart_read_bytes(esp_gps->uart_port, esp_gps->buffer, pos + 1, 100 / portTICK_PERIOD_MS);
+        if (read_len < 0) {
+            read_len = 0;
+        }
         /* make sure the line is a standard string */
         esp_gps->buffer[read_len] = '\0';
         /* Send new line to handle */
         if (gps_decode(esp_gps, read_len + 1) != ESP_OK) {
             ESP_LOGW(GPS_TAG, "GPS decode line failed");
         }
+    } else if (pos != -1) {
+        ESP_LOGW(GPS_TAG, "NMEA line too long (%d bytes), dropped", pos + 1);
+        uart_flush_input(esp_gps->uart_port);
     } else {
         ESP_LOGW(GPS_TAG, "Pattern Queue Size too small");
         uart_flush_input(esp_gps->uart_port);

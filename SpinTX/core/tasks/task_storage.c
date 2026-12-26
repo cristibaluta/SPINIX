@@ -25,12 +25,14 @@ void task_storage(void *params) {
     while (1) {
         bike_data_t d = data_get_snapshot();
 
+        // lat,lon,alt,gps_speed_kmh,wheel_speed_kmh,cadence,timestamp
         char line[128];
         snprintf(line, sizeof(line),
-                 "%.6f,%.6f,%.1f,%.1f,%i,%lu",
+                 "%.6f,%.6f,%.1f,%.1f,%.1f,%u,%lu",
                  d.lat, d.lon,
                  d.altitude,
-                 d.speed,
+                 d.gps_speed_kmh,
+                 d.wheel_speed_kmh,
                  d.cadence,
                  (unsigned long)d.timestamp);
 

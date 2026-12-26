@@ -7,6 +7,7 @@
 #include "esp_timer.h"
 #include "pins.h"
 
+// Not used yet. GPIO 2/3/4 clash with PIN_FLASH_CS, PIN_SPI_DC and PIN_SPI_CLK.
 #define BUTTON1 GPIO_NUM_2
 #define BUTTON2 GPIO_NUM_3
 #define BUTTON3 GPIO_NUM_4
@@ -53,8 +54,7 @@ void configure_buttons()
 
     gpio_config(&io_conf);
 
-    gpio_install_isr_service(0);
-
+    // The GPIO ISR service is installed once in app_main.
     gpio_isr_handler_add(BUTTON1, button_isr, (void*)BUTTON1);
     gpio_isr_handler_add(BUTTON2, button_isr, (void*)BUTTON2);
     gpio_isr_handler_add(BUTTON3, button_isr, (void*)BUTTON3);
@@ -109,16 +109,14 @@ void button_task(void *arg)
 void task_buttons(void *params)
 {
     printf("------- init task buttons\n");
-	// configure_led();
+    configure_button();
+    bool was_pressed = false;
     while(1) {
-        // printf("Free stack 2: %u\n", uxTaskGetStackHighWaterMark(NULL));
-		bool button_pressed = gpio_get_level(PIN_BUTTON) == 0;
-		if (button_pressed) {
+        bool button_pressed = gpio_get_level(PIN_BUTTON) == 0;
+        if (button_pressed && !was_pressed) {
             printf("-------- button press\n");
-			gpio_set_level(PIN_LED, 0);
-		} else {
-			gpio_set_level(PIN_LED, 1);
-		}
+        }
+        was_pressed = button_pressed;
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
