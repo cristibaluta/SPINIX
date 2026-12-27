@@ -21,6 +21,30 @@ Target (esp32c3) and BLE NimBLE come from `sdkconfig.defaults`; components are f
 - flash: double-tap reset on the board, it mounts as a USB drive; copy `build/nrf52840/zephyr/zephyr.uf2` onto it
 - monitor: logs are on the board's USB serial port at 115200 (e.g. `screen /dev/tty.usbmodem* 115200`)
 
+### Alternative: plain terminal (no VS Code, no nrfutil)
+The toolchain installed above is self-contained; `west` only needs these variables (the same ones `nrfutil sdk-manager toolchain launch` sets, from the toolchain's `environment.json`). Add to `~/.zshrc`:
+```sh
+# nRF Connect SDK v3.4.3. Toolchain folder: ls /opt/nordic/ncs/toolchains
+ncs_env() {
+    local T=/opt/nordic/ncs/toolchains/fa36dcc52a
+    export PATH="$T/bin:$T/opt/bin:$T/opt/zephyr-sdk/gnu/arm-zephyr-eabi/bin:$PATH"
+    export ZEPHYR_TOOLCHAIN_VARIANT=zephyr/gnu
+    export ZEPHYR_SDK_INSTALL_DIR=$T/opt/zephyr-sdk
+    export ZEPHYR_BASE=~/ncs/zephyr
+}
+```
+Then, in a new terminal (not one with the ESP-IDF environment active):
+- ncs_env (once per terminal)
+- cd targets/nrf52840
+- west build -b xiao_ble/nrf52840 (later builds: just `west build`)
+- flash: double-tap reset, then `cp build/nrf52840/zephyr/zephyr.uf2 /Volumes/XIAO*/`
+- monitor: `screen /dev/tty.usbmodem* 115200` (quit: Ctrl-A, K, Y)
+
+### Cleaning (any of the ways above)
+- west build -p -b xiao_ble/nrf52840: delete the build and rebuild from scratch. Needed after changing `prj.conf`, the overlay, a `CMakeLists.txt` or the board (e.g. switching to `/sense`).
+- west build -t pristine: delete the build without rebuilding.
+- rm -rf build: same, by hand; the next `west build -b xiao_ble/nrf52840` recreates it.
+
 Kconfig options are in `prj.conf`; sensors and other board wiring are in `boards/<board>.overlay`. `build/` is generated and not tracked. To try options, `west build -t menuconfig`, then copy the ones you keep into `prj.conf`.
 
 XIAO wiring (from `boards/xiao_ble.overlay`; every part is optional):
