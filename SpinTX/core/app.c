@@ -3,7 +3,7 @@
 #include "data.h"
 #include "hal_log.h"
 #include "hal_os.h"
-#include "settings.h"
+#include "app_settings.h"
 #include "task_ble.h"
 #include "task_buttons.h"
 #include "task_gps.h"
@@ -36,7 +36,7 @@ static void start(hal_task_t *task, const char *name, hal_task_fn_t fn, hal_prio
 
 void app_start(void) {
     data_init();  // before any task touches the shared data
-    settings_init();
+    app_settings_init();
 
     start(&s_gps_task, "gps", task_gps, HAL_PRIO_NORMAL);
     start(&s_weather_task, "weather", task_weather, HAL_PRIO_NORMAL);

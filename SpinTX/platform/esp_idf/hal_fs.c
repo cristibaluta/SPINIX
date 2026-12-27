@@ -102,6 +102,10 @@ int hal_fs_write(int file, const void *data, size_t len) {
     return n >= 0 ? (int)n : HAL_ERR_IO;
 }
 
+int hal_fs_sync(int file) {
+    return fsync(file) == 0 ? HAL_OK : HAL_ERR_IO;
+}
+
 int hal_fs_close(int file) {
     return close(file) == 0 ? HAL_OK : HAL_ERR_IO;
 }

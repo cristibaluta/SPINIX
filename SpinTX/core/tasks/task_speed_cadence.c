@@ -4,7 +4,7 @@
 #include "hal_log.h"
 #include "hal_os.h"
 #include "hall.h"
-#include "settings.h"
+#include "app_settings.h"
 
 APP_LOG_MODULE(speed_cadence);
 
@@ -17,7 +17,7 @@ APP_LOG_MODULE(speed_cadence);
 static volatile float s_circumference = 0.0f;
 
 static void on_settings_changed(void) {
-    float diameter = settings_get_wheel_diameter();
+    float diameter = app_settings_get_wheel_diameter();
     s_circumference = PI_F * diameter;
     APP_LOGI("wheel diameter=%.2fm circumference=%.3fm", (double)diameter, (double)s_circumference);
 }
@@ -25,7 +25,7 @@ static void on_settings_changed(void) {
 void task_speed_cadence(void *params) {
     APP_LOGI("------- init task speed/cadence");
 
-    settings_add_callback(on_settings_changed);
+    app_settings_add_callback(on_settings_changed);
     on_settings_changed();  // init with current value
 
     // static: the GPIO interrupt keeps a pointer to these

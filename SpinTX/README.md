@@ -22,3 +22,10 @@ Target (esp32c3) and BLE NimBLE come from `sdkconfig.defaults`; components are f
 - monitor: logs are on the board's USB serial port at 115200 (e.g. `screen /dev/tty.usbmodem* 115200`)
 
 Kconfig options are in `prj.conf`; sensors and other board wiring are in `boards/<board>.overlay`. `build/` is generated and not tracked. To try options, `west build -t menuconfig`, then copy the ones you keep into `prj.conf`.
+
+XIAO wiring (from `boards/xiao_ble.overlay`; every part is optional):
+- D0 wheel hall sensor, D1 crank hall sensor, D2 button: each switches to GND (internal pull-up)
+- D4 SDA, D5 SCL: AHT20 (0x38) and DPS310 (0x76)
+- D7: GPS TX (9600 baud)
+- Track log: LittleFS on the onboard 2 MB QSPI flash. Settings: internal flash.
+- BLE name `spn-t`, same service and commands as the ESP32-C3 build.

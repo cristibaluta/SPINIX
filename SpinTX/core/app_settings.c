@@ -1,9 +1,9 @@
-#include "settings.h"
+#include "app_settings.h"
 
 #include "hal_kv.h"
 #include "hal_log.h"
 
-APP_LOG_MODULE(settings);
+APP_LOG_MODULE(app_settings);
 
 #define KV_KEY                   "settings"
 #define SETTINGS_VERSION         1
@@ -23,10 +23,10 @@ static settings_blob_t s_settings = {
     .wheel_diameter_m = DEFAULT_WHEEL_DIAMETER_M,
 };
 
-static settings_cb_t s_callbacks[SETTINGS_MAX_CALLBACKS] = {0};
+static app_settings_cb_t s_callbacks[SETTINGS_MAX_CALLBACKS] = {0};
 static int s_callback_count = 0;
 
-void settings_add_callback(settings_cb_t callback) {
+void app_settings_add_callback(app_settings_cb_t callback) {
     if (s_callback_count < SETTINGS_MAX_CALLBACKS) {
         s_callbacks[s_callback_count++] = callback;
     } else {
@@ -42,7 +42,7 @@ static void notify_callbacks(void) {
     }
 }
 
-void settings_init(void) {
+void app_settings_init(void) {
     int err = hal_kv_init();
     if (err != HAL_OK) {
         APP_LOGE("storage init failed (%s), using defaults", hal_err_str(err));
@@ -60,11 +60,11 @@ void settings_init(void) {
     }
 }
 
-float settings_get_wheel_diameter(void) {
+float app_settings_get_wheel_diameter(void) {
     return s_settings.wheel_diameter_m;
 }
 
-void settings_set_wheel_diameter(float diameter) {
+void app_settings_set_wheel_diameter(float diameter) {
     s_settings.wheel_diameter_m = diameter;
 
     int err = hal_kv_save(KV_KEY, &s_settings, sizeof(s_settings));

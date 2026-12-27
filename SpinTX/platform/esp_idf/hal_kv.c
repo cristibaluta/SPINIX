@@ -1,18 +1,11 @@
 #include "hal_kv.h"
 
 #include "nvs.h"
-#include "nvs_flash.h"
 
 #define NVS_NAMESPACE "settings"
 
 int hal_kv_init(void) {
-    esp_err_t err = nvs_flash_init();
-    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        // Partition was truncated or written by a newer NVS format: start over.
-        nvs_flash_erase();
-        err = nvs_flash_init();
-    }
-    return err == ESP_OK ? HAL_OK : HAL_ERR_IO;
+    return HAL_OK;  // NVS is shared with the BLE stack: platform_init() initialises it
 }
 
 int hal_kv_load(const char *key, void *buf, size_t len) {

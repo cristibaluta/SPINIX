@@ -1,6 +1,6 @@
 # Plan: Portable core + HAL for ESP32-C3 and nRF52840 (Seeed XIAO nRF52840)
 
-Status: Phase 0 steps 1, 1b, 2 done; Phase 1 done (steps 4-10; step 3 baseline deferred, no ESP board); Phase 3 steps 14-15 built (not run on hardware). Next: Phase 3 step 16 on the XIAO (only board available), or Phase 2 (BLE). Tick steps as they complete.
+Status: Phase 0 steps 1, 1b, 2 done; Phase 1 done (steps 4-10; step 3 baseline deferred, no ESP board); Phase 2 done (steps 11-13, rc_ble dropped); Phase 3 steps 14-17 done (both targets build the full app, nothing run on hardware yet). Next: step 18, flash the XIAO and test. Tick steps as they complete.
 Background on Zephyr / nRF Connect SDK: [docs/zephyr-vs-ios.md](docs/zephyr-vs-ios.md).
 
 ## Order (updated)
@@ -9,7 +9,7 @@ No ESP32-C3 board and no sensors are available right now, only a XIAO nRF52840. 
 ## Decisions
 - First-party SDK per MCU: ESP-IDF for ESP32-C3, nRF Connect SDK (Zephyr) for nRF52840. No third-party code or workarounds on the nRF side.
 - Shared portable core + thin HAL. Each target is its own build that compiles core + its platform folder.
-- BLE: `ble_transport` interface; ESP wraps rc_ble (NimBLE), nRF uses Zephyr GATT.
+- BLE: `hal_ble.h` interface (named so because NimBLE already owns `ble_transport_*`); ESP uses NimBLE directly (rc_ble dropped), nRF uses Zephyr Bluetooth.
 - Sensors: domain interface `sensors.h`; ESP uses esp-idf-lib, nRF uses Zephyr sensor API.
 - Current deliverable: Phases 0-2 (ESP only). nRF build is Phase 3.
 - nRF hardware: Seeed XIAO nRF52840. Community board (not Nordic DK), ships with a UF2 bootloader; the standard flow is flashing/debugging over SWD with a J-Link-compatible probe.
@@ -88,7 +88,7 @@ SpinTX/
 | `hal_kv.h` | `load(key,buf,len)` / `save(key,buf,len)` of a versioned blob; core keeps settings cached in RAM | NVS blob | settings subsystem (`settings_save_one`, `settings_load_subtree_direct`) |
 | `hal_fs.h` | `init`/`open_append`/`write`/`close`/`info` (no `FILE*` in core) | `esp_littlefs` + stdio (current `storage.c`) | fs API + LittleFS (XIAO has 2 MB QSPI flash) |
 | `hal_led.h` | `set_rgb(r,g,b)` | `led_strip` RMT | `led_strip` API or GPIO/PWM for the XIAO onboard RGB LED |
-| `ble_transport.h` | `init(name)`, `set_rx_cb(data,len,conn)`, `indicate(conn,buf,len)`, `max_payload(conn)`, connect/disconnect callbacks | `rc_ble` wrapper | GATT service via `BT_GATT_SERVICE_DEFINE`, `bt_gatt_indicate` |
+| `hal_ble.h` | `init(name, rx_cb, conn_cb)`, `indicate(conn,buf,len)` (blocks until acked), `max_payload(conn)` | NimBLE (`ble_gatts_indicate_custom`) | GATT service via `BT_GATT_SERVICE_DEFINE`, `bt_gatt_indicate` |
 | `sensors.h` | `env_read(&temp_c,&hum_pct)`, `baro_read(&pressure_hpa)`, return error codes | esp-idf-lib `aht` + `dps310`; `i2cdev_init` in `platform_init` | sensor API (`sensor_sample_fetch` / `sensor_channel_get`) with devicetree nodes |
 
 Pin numbers: ESP in `platform/esp_idf/board_pins.c`; Zephyr in devicetree aliases in `targets/nrf52840/boards/<board>.overlay`.
@@ -122,23 +122,33 @@ Pin numbers: ESP in `platform/esp_idf/board_pins.c`; Zephyr in devicetree aliase
   - `CORE_PORTABLE_SRCS` now has every core file except `app.c` (starts `task_ble`) and `task_ble.c` (rc_ble), which stay in `CORE_SRCS` until Phase 2. The nRF build compiles `nmea.c`, `task_gps.c` and `task_weather.c` with no warnings.
 
 ### Phase 2: BLE split (depends on Phase 1)
-- [ ] 11. `core/ble_protocol.c`: command parsing (from `on_ble_command`) + chunking (from `send_gps_data`) using real `bike_data` snapshot / track CSV; chunk size from `max_payload()` (negotiated MTU), not a fixed 253 B.
-- [ ] 12. BLE rx cb copies `(data,len)` into a `hal_os` queue; `task_ble` consumes it (removes `g_transfer_req` polling, keeps settings writes out of the BT host context).
-- [ ] 13. `platform/esp_idf/ble_transport_nimble.c` wrapping `rc_ble`. Small `rc_ble` changes (external repo): add raw `rc_ble_indicate(conn,buf,len)`; pass length in command cb; drop hardcoded demo data.
+Decided: no rc_ble. The ESP port talks to ESP-IDF's NimBLE directly (`platform/esp_idf/hal_ble.c`), so the external `../ESP/components` directory is no longer used. The BLE HAL is `hal/hal_ble.h` (renamed from `ble_transport.h`: NimBLE already defines `ble_transport_init`).
+- [x] 11. `core/ble_protocol.c`: command parsing (from `on_ble_command`) + chunking (from `send_gps_data`) using real `bike_data` snapshot / track CSV; chunk size from `max_payload()` (negotiated MTU), not a fixed 253 B.
+  - Done: `ble_protocol_parse(data, len)` -> `ble_cmd_t` (length-bounded; `SET_WHEEL:` checks the number fully parses and is in 0.3-1.5 m), `ble_protocol_whole_lines()`. Chunking lives in `task_ble.c` `send_track()`: reads `track.csv` and packs whole lines into each indication (up to `min(max_payload, 256)`), skips a line longer than that with a warning, then `END\n`. Host-tested (parser + chunking with short reads, long lines, missing file).
+- [x] 12. BLE rx cb copies `(data,len)` into a `hal_os` queue; `task_ble` consumes it (removes `g_transfer_req` polling, keeps settings writes out of the BT host context).
+  - Done: queue of 4 x 64 B commands; longer commands and a full queue are dropped with a warning. `task_ble` is portable and in `CORE_SRCS`; `CORE_PORTABLE_SRCS` is gone (every core file is portable).
+- [x] 13. ESP BLE port (was: wrap rc_ble).
+  - Done: `platform/esp_idf/hal_ble.c` on NimBLE: same service/characteristic UUIDs and properties; re-advertises after disconnect; indication completion via `BLE_GAP_EVENT_NOTIFY_TX` (`BLE_HS_EDONE`) on a static semaphore. NVS init moved from `hal_kv_init` to `platform_init` (shared with the BT stack). `rc_ble` removed from `main/CMakeLists.txt` and `EXTRA_COMPONENT_DIRS`.
+  - Behavior changes (phone side): `GET_GPS` sends the recorded `track.csv` instead of demo rows (just `END` if nothing is recorded); chunks may be smaller than 253 B if the negotiated MTU is smaller; the device name moved from the advertising packet to the scan response (UUID + flags in the advertising packet); the unused descriptor `...1444` is gone; a read of the characteristic returns an empty value (was 253 zero bytes); indications are only sent once the phone has enabled them (CCCD), as BLE requires.
+  - `task_storage` now calls `hal_fs_sync()` every 10 lines (new in `hal_fs.h`), so the track survives a power loss and the BLE transfer sees recent lines. `TRACK_FILE` moved to `task_storage.h`.
 
 ### Phase 3: nRF52840 bring-up (later)
 - [x] 14. Install nRF Connect SDK + toolchain via nRF Connect for VS Code; confirm the XIAO board target name for that NCS version.
   - NCS v3.4.3 in `~/ncs`, toolchain in `/opt/nordic/ncs/toolchains`. Targets: `xiao_ble/nrf52840`, `xiao_ble/nrf52840/sense`.
-- [ ] 15. Create `targets/nrf52840/` (CMakeLists.txt, prj.conf, overlay with aliases for logical pins, I2C sensors, GPS UART). First build with only `hal_os` + `hal_log`: boot, log, blink.
-  - Builds with no warnings (FLASH 73 KB, RAM 18 KB); not yet run on hardware. Manual build steps in README. Files: `targets/nrf52840/` (CMakeLists builds `CORE_PORTABLE_SRCS` only, `prj.conf`, `boards/xiao_ble.overlay` with AHT20 @0x38 + DPS310 @0x76 on `xiao_i2c`, aliases `env-sensor`/`baro-sensor`), `platform/zephyr/{platform.c, hal_led.c, sensors.c, sources.cmake}`. Bring-up `main.c`: probe sensors (warn if missing), blink green, log readings.
-- [ ] 16. Add `hal_gpio`, `hal_uart`, `sensors.h` (check in-tree drivers for AHT20 / DPS310 in that NCS version), `hal_kv` (settings), `hal_fs` (LittleFS on QSPI flash).
-- [ ] 17. `ble_transport` with Zephyr GATT: same 128-bit UUIDs; raise ATT MTU (`CONFIG_BT_L2CAP_TX_MTU`, `CONFIG_BT_BUF_ACL_RX_SIZE`); `CONFIG_CBPRINTF_FP_SUPPORT` for float logs.
-- [ ] 18. Flash over SWD; compare against the Phase 0 baseline.
+- [x] 15. Create `targets/nrf52840/` (CMakeLists.txt, prj.conf, overlay with aliases for logical pins, I2C sensors, GPS UART). First build with only `hal_os` + `hal_log`: boot, log, blink.
+  - Built with no warnings; not yet run on hardware. Manual build steps in README. Files: `targets/nrf52840/` (CMakeLists, `prj.conf`, `boards/xiao_ble.overlay`), `platform/zephyr/{platform.c, hal_os.c, hal_led.c, sensors.c, sources.cmake}`. The bring-up `main.c` was replaced in step 17 by `platform_init(); app_start();`.
+- [x] 16. Add `hal_gpio`, `hal_uart`, `sensors.h` (check in-tree drivers for AHT20 / DPS310 in that NCS version), `hal_kv` (settings), `hal_fs` (LittleFS on QSPI flash).
+  - Done (`platform/zephyr/`): `hal_gpio.c` (aliases `wheel-sensor`, `crank-sensor`, `sw0`, `presence-sensor` -> `gpio_dt_spec`; missing alias = `HAL_ERR_NODEV`), `hal_uart.c` (alias `gps-uart`; interrupt-driven RX into a 512 B ring buffer, reader sleeps on a semaphore), `hal_kv.c` (settings subsystem on NVS in the internal `storage_partition`, keys under `spintx/`), `hal_fs.c` (LittleFS on `lfs_partition` = the whole 2 MB QSPI flash, mounted at `/lfs`, formatted on first mount; 2 open files max). Sensors were done in step 15 (in-tree `aosong,aht20` and `infineon,dps310` drivers).
+  - Overlay pins: D0 wheel, D1 crank, D2 button (all to GND, internal pull-up), D4/D5 I2C, D7 = UART RX <- GPS TX. Presence sensor not assigned yet (commented alias).
+  - Core module `settings` renamed `app_settings` (files and API): Zephyr's settings subsystem already defines `settings_init` and the `settings` log module.
+- [x] 17. `ble_transport` with Zephyr GATT: same 128-bit UUIDs; raise ATT MTU (`CONFIG_BT_L2CAP_TX_MTU`, `CONFIG_BT_BUF_ACL_RX_SIZE`); `CONFIG_CBPRINTF_FP_SUPPORT` for float logs.
+  - Done: `platform/zephyr/hal_ble.c` (`BT_GATT_SERVICE_DEFINE`, advertising restarted from the connection `recycled` callback, `bt_gatt_indicate` waits for the params' `destroy`). ATT MTU 247 (payload 244). `targets/nrf52840/src/main.c` = `platform_init(); app_start();` and the target builds all of `CORE_SRCS`: FLASH 218 KB / 788 KB, RAM 77 KB / 256 KB.
+- [ ] 18. Flash over USB (UF2, no SWD probe); compare against the Phase 0 baseline.
 
 ## Relevant files
 - ESP target: `targets/esp32c3/CMakeLists.txt`, `targets/esp32c3/main/CMakeLists.txt`, `targets/esp32c3/main/main.c`
-- Shared: `core/sources.cmake`, `core/tasks/task_ble.c`, `platform/esp_idf/sources.cmake`, `platform/esp_idf/pins.h`
-- rc_ble (outside repo): `../ESP/components/rc_ble/src/gatt_svr.c` and `rc_ble.c`
+- Shared: `core/sources.cmake`, `core/tasks/task_ble.c`, `core/ble_protocol.c`, `hal/hal_ble.h`, `platform/esp_idf/sources.cmake`, `platform/esp_idf/pins.h`
+- nRF target: `targets/nrf52840/prj.conf`, `targets/nrf52840/boards/xiao_ble.overlay`, `platform/zephyr/sources.cmake`
 - Build (ESP): `source ~/.espressif/tools/activate_idf_v6.0.sh && cd targets/esp32c3 && idf.py build`
 
 ## Verification
@@ -153,6 +163,6 @@ Pin numbers: ESP in `platform/esp_idf/board_pins.c`; Zephyr in devicetree aliase
 - Later (final hardware): deep sleep on the XIAO nRF52840 Sense, woken by the IMU (motion interrupt on a GPIO, nRF52840 System OFF).
 
 ## Open questions
-1. `rc_ble`: keep external + patch (recommended if shared with other projects) vs copy into `platform/esp_idf/`.
+1. ~~`rc_ble`: keep external + patch vs copy into `platform/esp_idf/`~~ Decided: neither; NimBLE directly (Phase 2).
 2. ~~Baro in `task_weather` vs `task_gps`~~ Decided: `task_weather` (step 8).
 3. ~~nRF dev hardware~~ Decided: XIAO nRF52840 directly, flashed over USB (UF2). An SWD probe can be added later for debugging.

@@ -24,5 +24,4 @@ idf_component_register(
         esp_adc
         aht
         dps310
-        rc_ble
 )

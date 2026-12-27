@@ -9,8 +9,9 @@
 
 APP_LOG_MODULE(storage);
 
-// Fixed name for now; one file per ride later.
-#define TRACK_FILE "track.csv"
+// Lines written since the last sync are lost on power loss and not yet visible to
+// readers (BLE track transfer).
+#define SYNC_EVERY_LINES 10
 
 void task_storage(void *params) {
     APP_LOGI("------- init task storage");
@@ -30,10 +31,10 @@ void task_storage(void *params) {
     }
     APP_LOGI("recording to %s", TRACK_FILE);
 
+    unsigned int unsynced = 0;
     while (1) {
         bike_data_t d = data_get_snapshot();
 
-        // lat,lon,alt,gps_speed_kmh,wheel_speed_kmh,cadence,timestamp
         char line[128];
         int len = snprintf(line, sizeof(line),
                            "%.6f,%.6f,%.1f,%.1f,%.1f,%u,%lu\n",
@@ -46,6 +47,13 @@ void task_storage(void *params) {
 
         if (len > 0 && len < (int)sizeof(line) && hal_fs_write(file, line, len) != len) {
             APP_LOGE("write failed");
+        }
+        if (++unsynced >= SYNC_EVERY_LINES) {
+            unsynced = 0;
+            err = hal_fs_sync(file);
+            if (err != HAL_OK) {
+                APP_LOGE("sync failed: %s", hal_err_str(err));
+            }
         }
 
         hal_sleep_ms(1000);
