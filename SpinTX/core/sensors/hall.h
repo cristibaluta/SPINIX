@@ -2,18 +2,20 @@
 
 #pragma once
 
-#include <stdint.h>
 #include <stdbool.h>
+#include <stdint.h>
+
+#include "hal_gpio.h"
 
 typedef struct {
     volatile int64_t last_pulse_time;
     volatile int64_t interval_us;
-    int pin;  // < 0 means not connected
+    bool enabled;
 } hall_sensor_t;
 
-// Requires the GPIO ISR service to be installed (done once in app_main).
-// Returns false if the pin is not connected or configuration failed.
-bool hall_sensor_init(hall_sensor_t *sensor, int pin);
+// `sensor` must stay valid while the interrupt is enabled (use static storage).
+// Returns false if the board has no such pin or configuration failed.
+bool hall_sensor_init(hall_sensor_t *sensor, hal_pin_t pin);
 
 // Returns true and writes the last pulse interval if the sensor is turning,
 // false if it is disabled, has seen fewer than two pulses, or no pulse for timeout_us.

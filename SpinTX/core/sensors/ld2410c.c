@@ -1,23 +1,11 @@
 #include "ld2410c.h"
-#include "driver/gpio.h"
 
-int gpio_pin;
+#include "hal_gpio.h"
 
-void configure_presence_sensor(int pin) {
-    gpio_pin = pin;
-	// Configure the presence pin as input with pull-up
-    gpio_config_t io_conf = {
-        .pin_bit_mask = (1ULL << gpio_pin),
-        .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_ENABLE,   // active-high logic, adjust if needed
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE
-    };
-    gpio_config(&io_conf);
+bool configure_presence_sensor(void) {
+    return hal_gpio_input_init(HAL_PIN_PRESENCE) == HAL_OK;
 }
 
-int get_presence_level() {
-
-    int level = gpio_get_level(gpio_pin);
-    return level;
+int get_presence_level(void) {
+    return hal_gpio_read(HAL_PIN_PRESENCE);
 }

@@ -1,6 +1,6 @@
 # Plan: Portable core + HAL for ESP32-C3 and nRF52840 (Seeed XIAO nRF52840)
 
-Status: Phase 0 steps 1, 1b, 2 done; step 4 done. Working on Phase 3 bring-up early (see "Order" below). Tick steps as they complete.
+Status: Phase 0 steps 1, 1b, 2 done; Phase 1 steps 4-6 done; Phase 3 steps 14-15 built (not run on hardware). Next: step 7 (NMEA split). Tick steps as they complete.
 Background on Zephyr / nRF Connect SDK: [docs/zephyr-vs-ios.md](docs/zephyr-vs-ios.md).
 
 ## Order (updated)
@@ -103,12 +103,15 @@ Pin numbers: ESP in `platform/esp_idf/board_pins.c`; Zephyr in devicetree aliase
 
 ### Phase 1: scaffolding + ESP refactor onto HAL, no behavior change (depends on Phase 0)
 - [x] 4. Create `hal/`; add HAL headers (`core/`, `platform/esp_idf/`, `sources.cmake` already exist from step 1). Done: `hal_types.h` (negative `HAL_ERR_*` codes), `hal_os.h`, `hal_log.h`, `hal_gpio.h` (logical pins, active-level semantics), `hal_uart.h`, `hal_kv.h`, `hal_fs.h` (int handles), `hal_led.h`, `sensors.h` (probe mask), `ble_transport.h`, `platform.h`. Types and macros that need SDK types (task/mutex/queue storage, `HAL_TASK_DEFINE`, `HAL_ISR_ATTR`, `APP_LOG*`) come from `platform/<sdk>/hal_port.h`, which each platform provides.
-- [ ] 5. Implement `hal_os`, `hal_log`, `hal_gpio`, `hal_uart` in `platform/esp_idf`; add `platform_init()` (GPIO ISR service, `i2cdev_init`, NVS init).
-- [ ] 6. Replace SDK calls with HAL in `core/`: `data.c`, `settings.c` (RAM cache + `hal_kv`), `sensors/hall.c`, `sensors/ld2410c.c`, `tasks/task_buttons.c`, `tasks/task_speed_cadence.c`, `tasks/task_rgb_led.c`, `tasks/task_storage.c`.
+- [x] 5. Implement `hal_os`, `hal_log`, `hal_gpio`, `hal_uart` in `platform/esp_idf`; add `platform_init()` (GPIO ISR service, `i2cdev_init`, NVS init).
+  - Done: `hal_port.h` (FreeRTOS static task/mutex/queue, `HAL_ISR_ATTR` = `IRAM_ATTR`, `APP_LOG*` -> `ESP_LOG*`), `hal_os.c` (LOW/NORMAL/HIGH = 4/5/6, one `portMUX` spinlock for critical sections), `hal_gpio.c` + `board_pins.c/.h` (pin, pull, polarity per logical pin), `hal_uart.c` (GPS on UART1, not used until step 7), `platform.c` (chip info log, GPIO ISR service, `i2cdev_init`). Pulled forward because step 6 needs them: `hal_kv.c` (NVS blobs; NVS init lives in `hal_kv_init`, not `platform_init`), `hal_led.c` (WS2812 via `led_strip`), `hal_fs.c` (old `storage.c`; LittleFS on the external SPI flash, VFS file descriptors as handles). `storage.c/.h` removed.
+- [x] 6. Replace SDK calls with HAL in `core/`: `data.c`, `settings.c` (RAM cache + `hal_kv`), `sensors/hall.c`, `sensors/ld2410c.c`, `tasks/task_buttons.c`, `tasks/task_speed_cadence.c`, `tasks/task_rgb_led.c`, `tasks/task_storage.c`.
+  - Done; all are in `CORE_PORTABLE_SRCS` and also compile in the nRF build. Removed dead code that couldn't be ported: `configure_buttons()` / `button_task()` (3 buttons on clashing pins), `configure_led()` (drove the WS2812 pin as a GPIO). `M_PI` (not standard C) replaced by a constant.
+  - Behavior changes: settings are one versioned blob under key `settings`; a wheel diameter saved by the old firmware (u32 key `wheel_diam`) is ignored once and the default is used. Log tags are now lowercase module names (`hall`, `settings`, ...).
 - [ ] 7. Split `nmea_parser`: pure decoder (bytes in -> `gps_fix_t` out); UART read loop moves to `task_gps` via `hal_uart`; drop `esp_event`.
 - [ ] 8. (parallel with 5-7) Turn `platform/esp_idf/sensors/aht20.c` + the DPS310 code from `core/tasks/task_gps.c` into `platform/esp_idf/sensors_*.c` behind `sensors.h`; baro moves from `task_gps` to `task_weather` (rename to environment).
-- [ ] 9. (after 5-8) Turn `platform/esp_idf/storage.c` into the ESP `hal_fs`; `targets/esp32c3/main/main.c` becomes `app_main` calling `platform_init()` then `app_start()` (core: `settings_init` + create tasks); `platform/esp_idf/pins.h` becomes `board_pins.c`.
-- [ ] 10. Update `core/sources.cmake` / `platform/esp_idf/sources.cmake` for new files; keep `idf_component.yml` deps.
+- [ ] 9. (after 5-8) `targets/esp32c3/main/main.c` becomes `app_main` calling `platform_init()` then `app_start()` (core: `settings_init` + create tasks with `hal_task_start`); remaining `pins.h` users move to `board_pins.c`. (`storage.c` -> `hal_fs` already done in step 5; `main.c` already calls `platform_init()`.)
+- [ ] 10. Update `core/sources.cmake` / `platform/esp_idf/sources.cmake` for new files; keep `idf_component.yml` deps. (Kept up to date in steps 5-6.)
 
 ### Phase 2: BLE split (depends on Phase 1)
 - [ ] 11. `core/ble_protocol.c`: command parsing (from `on_ble_command`) + chunking (from `send_gps_data`) using real `bike_data` snapshot / track CSV; chunk size from `max_payload()` (negotiated MTU), not a fixed 253 B.

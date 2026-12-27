@@ -4,13 +4,11 @@
 #include "esp_timer.h"
 #include "esp_log.h"
 
-#include "driver/gpio.h"
 #include "driver/i2c_master.h"
-#include "i2cdev.h"
 #include "pins.h"
+#include "platform.h"
 #include "data.h"
 #include "settings.h"
-#include "storage.h"
 
 // Components
 
@@ -71,9 +69,8 @@ void i2c_scan(int sda, int scl) {
 void app_main(void)
 {
     printf("-------- init app\n");
+    platform_init();  // GPIO ISR service, I2C bus
     data_init();  // must run before any task touches the shared data
-    ESP_ERROR_CHECK(gpio_install_isr_service(0));  // once, shared by all GPIO interrupts
-	ESP_ERROR_CHECK(i2cdev_init());
 
     // This is for testing purposes. Run it first so it can delete the master bus and left free to use later
 	i2c_scan(PIN_I2C_SDA, PIN_I2C_SCL);

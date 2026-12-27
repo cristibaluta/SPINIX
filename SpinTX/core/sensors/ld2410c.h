@@ -2,7 +2,9 @@
 
 #pragma once
 
-#include <stdio.h>
+#include <stdbool.h>
 
-void configure_presence_sensor(int pin);
-int get_presence_level();
+// Returns false if the board has no presence pin.
+bool configure_presence_sensor(void);
+// 1 = someone present, 0 = nobody, negative HAL error.
+int get_presence_level(void);

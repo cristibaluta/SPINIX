@@ -1,14 +1,27 @@
 #include "settings.h"
-#include "nvs_flash.h"
-#include "nvs.h"
-#include "esp_log.h"
 
-#define NVS_NAMESPACE   "settings"
-#define KEY_WHEEL_DIAM  "wheel_diam"
-#define DEFAULT_WHEEL_DIAMETER 0.67f  // 700c road bike in meters
-#define SETTINGS_MAX_CALLBACKS 5
+#include "hal_kv.h"
+#include "hal_log.h"
 
-static const char *TAG = "SETTINGS";
+APP_LOG_MODULE(settings);
+
+#define KV_KEY                   "settings"
+#define SETTINGS_VERSION         1
+#define DEFAULT_WHEEL_DIAMETER_M 0.67f  // 700c road bike
+#define SETTINGS_MAX_CALLBACKS   5
+
+// Stored as one blob. Bump SETTINGS_VERSION when the layout changes; an older blob is
+// then ignored and the defaults are used.
+typedef struct {
+    uint8_t version;
+    float wheel_diameter_m;
+} settings_blob_t;
+
+// RAM copy: getters never touch flash.
+static settings_blob_t s_settings = {
+    .version = SETTINGS_VERSION,
+    .wheel_diameter_m = DEFAULT_WHEEL_DIAMETER_M,
+};
 
 static settings_cb_t s_callbacks[SETTINGS_MAX_CALLBACKS] = {0};
 static int s_callback_count = 0;
@@ -17,7 +30,7 @@ void settings_add_callback(settings_cb_t callback) {
     if (s_callback_count < SETTINGS_MAX_CALLBACKS) {
         s_callbacks[s_callback_count++] = callback;
     } else {
-        ESP_LOGW(TAG, "max callbacks reached, ignoring");
+        APP_LOGW("max callbacks reached, ignoring");
     }
 }
 
@@ -30,46 +43,36 @@ static void notify_callbacks(void) {
 }
 
 void settings_init(void) {
-    esp_err_t ret = nvs_flash_init();
-    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_LOGW(TAG, "NVS partition was truncated, erasing...");
-        nvs_flash_erase();
-        nvs_flash_init();
+    int err = hal_kv_init();
+    if (err != HAL_OK) {
+        APP_LOGE("storage init failed (%s), using defaults", hal_err_str(err));
+        return;
     }
-    ESP_LOGI(TAG, "NVS initialized");
+
+    settings_blob_t stored;
+    int n = hal_kv_load(KV_KEY, &stored, sizeof(stored));
+    if (n == (int)sizeof(stored) && stored.version == SETTINGS_VERSION) {
+        s_settings = stored;
+        APP_LOGI("loaded: wheel diameter %.2fm", (double)s_settings.wheel_diameter_m);
+    } else {
+        APP_LOGI("no saved settings (%s), using defaults: wheel diameter %.2fm",
+                 n < 0 ? hal_err_str(n) : "old version", (double)s_settings.wheel_diameter_m);
+    }
 }
 
 float settings_get_wheel_diameter(void) {
-    nvs_handle_t handle;
-    float diameter = DEFAULT_WHEEL_DIAMETER;
-
-    esp_err_t err = nvs_open(NVS_NAMESPACE, NVS_READONLY, &handle);
-    if (err == ESP_OK) {
-        // NVS doesn't support float natively, store as uint32 blob
-        uint32_t raw = 0;
-        err = nvs_get_u32(handle, KEY_WHEEL_DIAM, &raw);
-        if (err == ESP_OK) {
-            memcpy(&diameter, &raw, sizeof(float));
-        } else {
-            ESP_LOGI(TAG, "wheel diameter not set, using default %.2fm", diameter);
-        }
-        nvs_close(handle);
-    }
-    
-    return diameter;
+    return s_settings.wheel_diameter_m;
 }
 
 void settings_set_wheel_diameter(float diameter) {
-    // Save to NVS
-    nvs_handle_t handle;
-    esp_err_t err = nvs_open(NVS_NAMESPACE, NVS_READWRITE, &handle);
-    if (err == ESP_OK) {
-        uint32_t raw = 0;
-        memcpy(&raw, &diameter, sizeof(float));
-        nvs_set_u32(handle, KEY_WHEEL_DIAM, raw);
-        nvs_commit(handle);
-        nvs_close(handle);
-        ESP_LOGI(TAG, "wheel diameter saved: %.2fm", diameter);
+    s_settings.wheel_diameter_m = diameter;
+
+    int err = hal_kv_save(KV_KEY, &s_settings, sizeof(s_settings));
+    if (err == HAL_OK) {
+        APP_LOGI("wheel diameter saved: %.2fm", (double)diameter);
+    } else {
+        APP_LOGE("save failed (%s); wheel diameter %.2fm kept until reboot",
+                 hal_err_str(err), (double)diameter);
     }
 
     notify_callbacks();
