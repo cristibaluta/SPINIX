@@ -26,9 +26,10 @@ int hal_ble_send(hal_ble_conn_t conn, const uint8_t *data, size_t len);
 // Largest value payload for this connection (negotiated ATT MTU - 3); 0 if not connected.
 size_t hal_ble_max_payload(hal_ble_conn_t conn);
 
-// Broadcast: a second advertising set, BLE 5 extended and non-connectable, that runs
-// next to the connectable one, also while a phone is connected. Anyone can receive it
-// without connecting (SpinRX does). `ad` is raw advertising data (AD structures).
+// Broadcast: a second advertising set, legacy PDUs (so every phone sees it), scannable
+// but not connectable, that runs next to the connectable one, also while a phone is
+// connected. Anyone can receive it without connecting (SpinRX does). `ad` is raw
+// advertising data (AD structures); the device name goes in the scan response.
 // The first call starts it; later calls replace the data. Call after hal_ble_init.
-#define HAL_BLE_BROADCAST_MAX 64
+#define HAL_BLE_BROADCAST_MAX 31
 int hal_ble_broadcast_set(const uint8_t *ad, size_t len);

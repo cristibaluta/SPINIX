@@ -8,7 +8,6 @@
 
 static void test_round_trip(void) {
     spinix_broadcast_t in = {
-        .seq = 200,
         .flags = SPINIX_BC_F_GPS | SPINIX_BC_F_TIME | SPINIX_BC_F_ENV | SPINIX_BC_F_BARO,
         .wheel_speed_kmh = 23.46f,
         .cadence_rpm = 87,
@@ -25,13 +24,13 @@ static void test_round_trip(void) {
     };
     uint8_t ad[40];
     size_t n = spinix_broadcast_encode(&in, ad, sizeof(ad));
-    assert(n == SPINIX_BC_AD_LEN && n == 34);
-    assert(ad[0] == 33 && ad[1] == 0xFF && ad[2] == 0xFF && ad[3] == 0xFF);
-    assert(ad[4] == 'S' && ad[5] == 'X' && ad[6] == 1);
+    assert(n == SPINIX_BC_AD_LEN && n == 31);  // fits a legacy advertisement
+    assert(ad[0] == 30 && ad[1] == 0xFF && ad[2] == 0xFF && ad[3] == 0xFF);
+    assert(ad[4] == 'S' && ad[5] == 2);
 
     spinix_broadcast_t out;
     assert(spinix_broadcast_decode(ad, n, &out));
-    assert(out.seq == 200 && out.flags == in.flags);
+    assert(out.flags == in.flags);
     assert(out.wheel_speed_kmh == 23.5f);
     assert(out.cadence_rpm == 87);
     assert(out.gps_speed_kmh == 22.9f);
@@ -51,6 +50,7 @@ static void test_clamp_and_invalid(void) {
         .temperature_c = 5000.0f,
         .humidity_pct = 140.0f,
         .altitude_m = 5000.0f,  // GPS flag off: not sent
+        .distance_m = 20000000,
     };
     uint8_t ad[SPINIX_BC_AD_LEN];
     assert(spinix_broadcast_encode(&in, ad, sizeof(ad) - 1) == 0);
@@ -61,10 +61,11 @@ static void test_clamp_and_invalid(void) {
     assert(out.temperature_c == 3276.7f);
     assert(out.humidity_pct == 100.0f);
     assert(out.altitude_m == 0.0f);
+    assert(out.distance_m == SPINIX_BC_DISTANCE_MAX);
 }
 
 static void test_find_among_others(void) {
-    spinix_broadcast_t in = {.seq = 7, .distance_m = 42};
+    spinix_broadcast_t in = {.distance_m = 42};
     uint8_t ad[64] = {
         2, 0x01, 0x06,                 // flags
         5, 0xFF, 0x4C, 0x00, 1, 2,     // someone else's manufacturer data
@@ -74,7 +75,7 @@ static void test_find_among_others(void) {
     n += spinix_broadcast_encode(&in, ad + n, sizeof(ad) - n);
     spinix_broadcast_t out;
     assert(spinix_broadcast_decode(ad, n, &out));
-    assert(out.seq == 7 && out.distance_m == 42);
+    assert(out.distance_m == 42);
 
     // Newer payload with an appended field: still read.
     uint8_t longer[SPINIX_BC_AD_LEN + 2];
@@ -86,10 +87,10 @@ static void test_find_among_others(void) {
 
     // Truncated, other version, garbage length: rejected.
     assert(!spinix_broadcast_decode(ad + 15, SPINIX_BC_AD_LEN - 1, &out));
-    uint8_t v2[SPINIX_BC_AD_LEN];
-    spinix_broadcast_encode(&in, v2, sizeof(v2));
-    v2[6] = 2;
-    assert(!spinix_broadcast_decode(v2, sizeof(v2), &out));
+    uint8_t v1[SPINIX_BC_AD_LEN];
+    spinix_broadcast_encode(&in, v1, sizeof(v1));
+    v1[5] = 1;
+    assert(!spinix_broadcast_decode(v1, sizeof(v1), &out));
     uint8_t bad[] = {200, 0xFF, 0xFF, 0xFF};
     assert(!spinix_broadcast_decode(bad, sizeof(bad), &out));
     assert(!spinix_broadcast_decode(NULL, 0, &out));

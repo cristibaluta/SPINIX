@@ -18,7 +18,7 @@ APP_LOG_MODULE(hal_ble);
 // Advertising uses the BLE 5 extended API (with BLE_EXT_ADV, NimBLE compiles out the
 // legacy one), two sets:
 //   ADV_PHONE  legacy PDUs, connectable + scannable, for the phone; stops while connected
-//   ADV_BCAST  extended PDUs, non-connectable, live values for SpinRX; always on
+//   ADV_BCAST  legacy PDUs, scannable, live values for SpinRX and scanner apps; always on
 #define ADV_PHONE 0
 #define ADV_BCAST 1
 #define BCAST_ITVL_MIN_MS 200
@@ -217,6 +217,8 @@ static int configure_phone_set(void) {
 
 static int configure_broadcast_set(void) {
     struct ble_gap_ext_adv_params params = {
+        .scannable = 1,
+        .legacy_pdu = 1,
         .itvl_min = BLE_GAP_ADV_ITVL_MS(BCAST_ITVL_MIN_MS),
         .itvl_max = BLE_GAP_ADV_ITVL_MS(BCAST_ITVL_MAX_MS),
         .own_addr_type = own_addr_type,  // same, fixed address: SpinRX binds to it
@@ -225,7 +227,16 @@ static int configure_broadcast_set(void) {
         .tx_power = 127,
         .sid = ADV_BCAST,
     };
-    return ble_gap_ext_adv_configure(ADV_BCAST, &params, NULL, on_gap_event, NULL);
+    int rc = ble_gap_ext_adv_configure(ADV_BCAST, &params, NULL, on_gap_event, NULL);
+    if (rc != 0) return rc;
+
+    const char *name = ble_svc_gap_device_name();
+    struct ble_hs_adv_fields rsp = {
+        .name = (const uint8_t *)name,
+        .name_len = (uint8_t)strlen(name),
+        .name_is_complete = 1,
+    };
+    return set_fields(ADV_BCAST, &rsp, true);
 }
 
 // Sends the latest broadcast data to the controller and makes sure the set runs.

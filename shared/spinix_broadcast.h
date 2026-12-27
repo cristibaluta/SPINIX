@@ -11,34 +11,34 @@
  * One AD structure of type 0xFF (manufacturer specific data):
  *   len (1) | 0xFF (1) | company id 0xFFFF (2, LE) | payload
  * 0xFFFF is the Bluetooth SIG id reserved for tests and unassigned companies; the
- * "SX" magic tells our packets apart from other devices that use it.
+ * 'S' magic and the version tell our packets apart from other devices that use it.
  *
- * Payload v1, little-endian (30 bytes, so the AD structure is 34 bytes: more than a
- * legacy advertisement holds, it goes out as BLE 5 extended advertising):
+ * Payload v2, little-endian (27 bytes, so the AD structure is 31 bytes: exactly what a
+ * legacy advertisement holds, which every phone and scanner app can receive):
  *   off size
- *    0   2  magic 'S' 'X'
- *    2   1  version (1). A receiver accepts its own version with a longer payload:
- *           new fields are only ever appended.
- *    3   1  sequence, +1 per update (wraps)
- *    4   1  flags, SPINIX_BC_F_*: which groups below are valid
- *    5   2  wheel speed, 0.1 km/h (u16)
- *    7   1  cadence, rpm (u8)
- *    8   2  GPS speed, 0.1 km/h (u16)            GPS
- *   10   2  altitude, m (i16)                      GPS
- *   12   2  temperature, 0.1 C (i16)               ENV
- *   14   1  humidity, % (u8)                       ENV
- *   15   2  pressure, 0.1 hPa (u16)                BARO
- *   17   1  heart rate, bpm (u8)                   HR
- *   18   4  time, unix seconds UTC (u32)           TIME
- *   22   4  distance since SpinTX started, m (u32)
- *   26   2  ascent since SpinTX started, m (u16)
- *   28   2  descent since SpinTX started, m (u16)
+ *    0   1  magic 'S'
+ *    1   1  version (2). A receiver accepts its own version with a longer payload
+ *           (extended advertising): new fields are only ever appended.
+ *    2   1  flags, SPINIX_BC_F_*: which groups below are valid
+ *    3   2  wheel speed, 0.1 km/h (u16)
+ *    5   1  cadence, rpm (u8)
+ *    6   2  GPS speed, 0.1 km/h (u16)            GPS
+ *    8   2  altitude, m (i16)                      GPS
+ *   10   2  temperature, 0.1 C (i16)               ENV
+ *   12   1  humidity, % (u8)                       ENV
+ *   13   2  pressure, 0.1 hPa (u16)                BARO
+ *   15   1  heart rate, bpm (u8)                   HR
+ *   16   4  time, unix seconds UTC (u32)           TIME
+ *   20   3  distance since SpinTX started, m (u24)
+ *   23   2  ascent since SpinTX started, m (u16)
+ *   25   2  descent since SpinTX started, m (u16)
  * Position is never broadcast: anyone nearby can read these values.
  */
 
 #define SPINIX_BC_COMPANY_ID   0xFFFF
-#define SPINIX_BC_VERSION      1
-#define SPINIX_BC_PAYLOAD_LEN  30
+#define SPINIX_BC_VERSION      2
+#define SPINIX_BC_PAYLOAD_LEN  27
+#define SPINIX_BC_DISTANCE_MAX 0xFFFFFFu  // m, larger values are clamped
 #define SPINIX_BC_AD_LEN       (4 + SPINIX_BC_PAYLOAD_LEN)  // what encode writes
 
 #define SPINIX_BC_F_GPS  0x01
@@ -48,7 +48,6 @@
 #define SPINIX_BC_F_HR   0x10
 
 typedef struct {
-    uint8_t seq;
     uint8_t flags;  // SPINIX_BC_F_*; fields of an invalid group are 0
     float wheel_speed_kmh;
     uint8_t cadence_rpm;

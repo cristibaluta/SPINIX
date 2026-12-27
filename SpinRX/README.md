@@ -3,7 +3,7 @@
 Handlebar display for SpinTX: ESP32-C3 + 1.54" 200x200 e-paper (SSD1681).
 
 ## How it gets the values
-SpinTX broadcasts its live values once per second in a BLE 5 extended advertisement
+SpinTX broadcasts its live values once per second in a normal BLE advertisement
 (no connection, no pairing). SpinRX only listens. The format is in
 [../shared/spinix_broadcast.h](../shared/spinix_broadcast.h), shared by both projects.
 The phone app keeps working: SpinTX still advertises to it separately.

@@ -88,12 +88,10 @@ static uint16_t whole_meters_u16(float m) {
 
 // Puts the current values in the broadcast that SpinRX listens to (no connection).
 static void broadcast_live(void) {
-    static uint8_t seq;
     static bool warned;
     bike_data_t d = data_get_snapshot();
     bool time_ok = d.time_valid && d.time_unix_s > 0 && d.time_unix_s <= (int64_t)UINT32_MAX;
     spinix_broadcast_t b = {
-        .seq = seq++,
         .flags = (d.gps_valid ? SPINIX_BC_F_GPS : 0) | (time_ok ? SPINIX_BC_F_TIME : 0) |
                  (d.env_valid ? SPINIX_BC_F_ENV : 0) | (d.baro_valid ? SPINIX_BC_F_BARO : 0) |
                  (d.heart_rate > 0 ? SPINIX_BC_F_HR : 0),
@@ -110,14 +108,8 @@ static void broadcast_live(void) {
         .ascent_m = whole_meters_u16(d.ascent_m),
         .descent_m = whole_meters_u16(d.descent_m),
     };
-    // Name first so scanner apps (nRF Connect) show which device it is.
-    uint8_t ad[2 + sizeof(DEVICE_NAME) - 1 + SPINIX_BC_AD_LEN];
-    size_t name_len = sizeof(DEVICE_NAME) - 1;
-    ad[0] = (uint8_t)(1 + name_len);
-    ad[1] = 0x09;  // complete local name
-    memcpy(&ad[2], DEVICE_NAME, name_len);
-    size_t len = 2 + name_len;
-    len += spinix_broadcast_encode(&b, &ad[len], sizeof(ad) - len);
+    uint8_t ad[SPINIX_BC_AD_LEN];
+    size_t len = spinix_broadcast_encode(&b, ad, sizeof(ad));
     int err = hal_ble_broadcast_set(ad, len);
     if (err != HAL_OK && !warned) {
         APP_LOGW("broadcast not updated: %s", hal_err_str(err));

@@ -202,8 +202,8 @@ size_t hal_ble_max_payload(hal_ble_conn_t id) {
     return mtu > 3 ? mtu - 3u : 0;
 }
 
-// Broadcast set: extended, non-connectable, 1M PHY, identity address (fixed: SpinRX
-// binds to it). Created on first use; the connectable set above is the legacy one.
+// Broadcast set: legacy PDUs, scannable (name in the scan response), not connectable,
+// identity address (fixed: SpinRX binds to it). Created on first use.
 #define BCAST_ITVL_MIN_MS 200
 #define BCAST_ITVL_MAX_MS 250
 #define BCAST_MAX_FIELDS  8
@@ -231,7 +231,7 @@ int hal_ble_broadcast_set(const uint8_t *ad, size_t len) {
     k_mutex_lock(&bcast_lock, K_FOREVER);
     if (bcast_adv == NULL) {
         struct bt_le_adv_param param = BT_LE_ADV_PARAM_INIT(
-            BT_LE_ADV_OPT_EXT_ADV | BT_LE_ADV_OPT_USE_IDENTITY | BT_LE_ADV_OPT_NO_2M,
+            BT_LE_ADV_OPT_SCANNABLE | BT_LE_ADV_OPT_USE_IDENTITY,
             BT_GAP_MS_TO_ADV_INTERVAL(BCAST_ITVL_MIN_MS), BT_GAP_MS_TO_ADV_INTERVAL(BCAST_ITVL_MAX_MS),
             NULL);
         param.sid = 1;
@@ -239,7 +239,11 @@ int hal_ble_broadcast_set(const uint8_t *ad, size_t len) {
         if (err != 0) APP_LOGE("broadcast set create failed (%d)", err);
     }
     if (err == 0) {
-        err = bt_le_ext_adv_set_data(bcast_adv, fields, count, NULL, 0);
+        const char *name = bt_get_name();
+        const struct bt_data sd[] = {
+            BT_DATA(BT_DATA_NAME_COMPLETE, name, strlen(name)),
+        };
+        err = bt_le_ext_adv_set_data(bcast_adv, fields, count, sd, ARRAY_SIZE(sd));
         if (err != 0) APP_LOGE("broadcast data failed (%d)", err);
     }
     if (err == 0 && !bcast_started) {
