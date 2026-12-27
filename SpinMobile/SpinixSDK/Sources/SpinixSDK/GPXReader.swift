@@ -1,11 +1,13 @@
 extension GPX {
     /// Reads the tracks of a GPX document, as written by `document(_:)`. Other GPX files
-    /// work too: waypoints and routes are ignored, and so are points without a time.
+    /// work too: waypoints and routes are ignored, and so are points without a time,
+    /// unless `plannedSpeedKmh` is set: then they get times as if ridden at that steady
+    /// speed, starting at the document's metadata time (route planners leave times out).
     /// A track named like "2026-12-27" gets that day, others the UTC day of their first point.
     /// Wheel speed isn't in GPX, so it comes back nil.
-    public static func tracks(from text: String) -> [Track] {
+    public static func tracks(from text: String, plannedSpeedKmh: Double? = nil) -> [Track] {
         var reader = GPXReader(Array(text.utf8))
-        return reader.read()
+        return reader.read(plannedSpeedKmh: plannedSpeedKmh)
     }
 }
 
@@ -25,16 +27,21 @@ private struct GPXReader {
         var selfClosing: Bool
     }
 
-    mutating func read() -> [Track] {
+    mutating func read(plannedSpeedKmh: Double?) -> [Track] {
         var tracks: [Track] = []
         var inTrack = false
         var name: String?
         var segments: [[TrackPoint]] = []
         var point: TrackPoint?
         var time: Int64?
+        var metadataTime: Int64?
+        /// Time of the last planned point, in seconds with fraction.
+        var plannedClock: (time: Double, point: TrackPoint)?
 
         while let tag = nextTag() {
             switch tag.name {
+            case "time" where !inTrack && metadataTime == nil:
+                metadataTime = UTCTime.unixTime(iso8601: Substring(text()))
             case "trk":
                 inTrack = true
                 name = nil
@@ -60,6 +67,15 @@ private struct GPXReader {
             case "/trkpt":
                 if var finished = point, let time {
                     finished.unixTime = time
+                    segments[segments.count - 1].append(finished)
+                } else if var finished = point, let speed = plannedSpeedKmh, speed > 0 {
+                    var clock = Double(metadataTime ?? 0)
+                    if let last = plannedClock {
+                        clock = last.time + RideStats.distanceM(last.point, finished) / (speed / 3.6)
+                    }
+                    finished.unixTime = Int64(clock.rounded())
+                    finished.gpsSpeedKmh = finished.gpsSpeedKmh ?? speed
+                    plannedClock = (clock, finished)
                     segments[segments.count - 1].append(finished)
                 }
                 point = nil

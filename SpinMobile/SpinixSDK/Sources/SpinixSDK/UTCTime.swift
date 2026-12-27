@@ -20,7 +20,7 @@ public struct CalendarDay: Hashable, Comparable, Codable, Sendable, LosslessStri
     }
 
     /// The day containing `unixTime` shifted by `utcOffsetSeconds`.
-    init(unixTime: Int64, utcOffsetSeconds: Int) {
+    public init(unixTime: Int64, utcOffsetSeconds: Int) {
         let (days, _) = UTCTime.split(unixTime + Int64(utcOffsetSeconds))
         (year, month, day) = UTCTime.civil(fromDays: days)
     }

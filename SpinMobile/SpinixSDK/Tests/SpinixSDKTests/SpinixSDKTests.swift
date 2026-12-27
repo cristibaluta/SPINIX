@@ -157,6 +157,18 @@ final class SpinixSDKTests: XCTestCase {
         XCTAssertEqual(CalendarDay("2026-12-27"), day)
         XCTAssertNil(CalendarDay("2026-13-01"))
         XCTAssertNil(CalendarDay("27.12.2026"))
+
+        // Planned route without times: 0.001° latitude ≈ 111.2 m at 20 km/h ≈ 20 s apart
+        let route = """
+        <gpx><metadata><time>2026-03-25T08:24:26Z</time></metadata><trk><name>route1</name><trkseg>
+        <trkpt lat="45.000" lon="21"><ele>456</ele></trkpt><trkpt lat="45.001" lon="21"></trkpt>
+        </trkseg></trk></gpx>
+        """
+        XCTAssertEqual(GPX.tracks(from: route), [])
+        let planned = GPX.tracks(from: route, plannedSpeedKmh: 20)
+        XCTAssertEqual(planned.first?.day.description, "2026-03-25")
+        XCTAssertEqual(planned.first?.segments.first?.map(\.unixTime), [1_774_427_066, 1_774_427_086])
+        XCTAssertEqual(planned.first?.segments.first?.first?.gpsSpeedKmh, 20)
     }
 
     func testRideStats() {

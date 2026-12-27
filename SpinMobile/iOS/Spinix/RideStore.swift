@@ -113,7 +113,55 @@ final class RideStore {
         save()
     }
 
-    // MARK: Strava
+    /// Speed given to planned routes (GPX without times) on import.
+    static let plannedSpeedKmh = 18.0
+
+    /// Saves the rides in a GPX file as if they came from SpinTX, one per local day.
+    /// Days that already have a ride are left alone. Returns the days added.
+    @discardableResult
+    func importGPX(_ url: URL) async -> [CalendarDay] {
+        let existing = Set(rides.map(\.day))
+        let offset = TimeZone.current.secondsFromGMT()
+        let folder = Self.folder
+        let imported = await Task.detached {
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [(CalendarDay, RideStats)]() }
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            var imported: [(CalendarDay, RideStats)] = []
+            for var track in GPX.tracks(from: text, plannedSpeedKmh: Self.plannedSpeedKmh) {
+                guard let first = track.segments.first?.first else { continue }
+                track.day = CalendarDay(unixTime: first.unixTime, utcOffsetSeconds: offset)
+                guard !existing.contains(track.day), !imported.contains(where: { $0.0 == track.day }) else { continue }
+                let gpx = GPX.document([track], creator: "SpinTX")
+                guard (try? Data(gpx.utf8).write(to: folder.appending(path: "\(track.day).gpx"), options: .atomic)) != nil else {
+                    continue
+                }
+                imported.append((track.day, RideStats(track)))
+            }
+            return imported
+        }.value
+
+        let today = Self.today
+        for (day, stats) in imported {
+            rides.append(Ride(day: day, stats: stats, isFinished: day < today))
+        }
+        rides.sort { $0.day > $1.day }
+        save()
+        return imported.map(\.0)
+    }
+
+    #if DEBUG
+    /// Debug builds: imports the .gpx files added to the app target, once each.
+    func importBundledGPX() async {
+        let key = "importedBundledGPX"
+        var done = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        for url in Bundle.main.urls(forResourcesWithExtension: "gpx", subdirectory: nil) ?? []
+        where !done.contains(url.lastPathComponent) {
+            await importGPX(url)
+            done.insert(url.lastPathComponent)
+        }
+        UserDefaults.standard.set(Array(done), forKey: key)
+    }
+    #endif
 
     func upload(_ day: CalendarDay, using strava: StravaClient) async {
         guard !uploading.contains(day), ride(day)?.stravaActivityID == nil else { return }

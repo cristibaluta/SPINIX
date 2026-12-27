@@ -27,6 +27,9 @@ struct SpinixApp: App {
                     }
                 }
                 .task(id: strava.isConnected) {
+                    #if DEBUG
+                    await rides.importBundledGPX()
+                    #endif
                     await rides.uploadFinishedRides(using: strava)
                 }
                 .onChange(of: rides.autoUpload) {
