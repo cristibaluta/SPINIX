@@ -5,11 +5,15 @@
 
 set(CORE_DIR ${CMAKE_CURRENT_LIST_DIR})
 get_filename_component(HAL_DIR "${CORE_DIR}/../hal" ABSOLUTE)
+# Code shared with SpinRX (SPINIX/shared)
+get_filename_component(SHARED_DIR "${CORE_DIR}/../../shared" ABSOLUTE)
 
 set(CORE_SRCS
+    ${SHARED_DIR}/spinix_broadcast.c
     ${CORE_DIR}/app.c
     ${CORE_DIR}/app_settings.c
     ${CORE_DIR}/ble_protocol.c
+    ${CORE_DIR}/climb.c
     ${CORE_DIR}/hal_err.c
     ${CORE_DIR}/data.c
     ${CORE_DIR}/sensor_status.c
@@ -31,4 +35,5 @@ set(CORE_INCLUDE_DIRS
     ${CORE_DIR}/sensors
     ${CORE_DIR}/tasks
     ${HAL_DIR}
+    ${SHARED_DIR}
 )

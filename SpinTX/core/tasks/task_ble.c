@@ -10,6 +10,7 @@
 #include "hal_fs.h"
 #include "hal_log.h"
 #include "hal_os.h"
+#include "spinix_broadcast.h"
 #include "task_storage.h"
 #include "track_line.h"
 
@@ -79,6 +80,49 @@ static void send_live(void) {
     } else if (hal_ble_send(conn, (const uint8_t *)line, len) != HAL_OK) {
         track_line_reset(&live);
     }
+}
+
+static uint16_t whole_meters_u16(float m) {
+    return m <= 0.0f ? 0 : m >= (float)UINT16_MAX ? UINT16_MAX : (uint16_t)m;
+}
+
+// Puts the current values in the broadcast that SpinRX listens to (no connection).
+static void broadcast_live(void) {
+    static uint8_t seq;
+    static bool warned;
+    bike_data_t d = data_get_snapshot();
+    bool time_ok = d.time_valid && d.time_unix_s > 0 && d.time_unix_s <= (int64_t)UINT32_MAX;
+    spinix_broadcast_t b = {
+        .seq = seq++,
+        .flags = (d.gps_valid ? SPINIX_BC_F_GPS : 0) | (time_ok ? SPINIX_BC_F_TIME : 0) |
+                 (d.env_valid ? SPINIX_BC_F_ENV : 0) | (d.baro_valid ? SPINIX_BC_F_BARO : 0) |
+                 (d.heart_rate > 0 ? SPINIX_BC_F_HR : 0),
+        .wheel_speed_kmh = d.wheel_speed_kmh,
+        .cadence_rpm = d.cadence_rpm,
+        .gps_speed_kmh = d.gps_speed_kmh,
+        .altitude_m = d.altitude_m,
+        .temperature_c = d.temperature_c,
+        .humidity_pct = d.humidity_pct,
+        .pressure_hpa = d.pressure_hpa,
+        .heart_rate = d.heart_rate,
+        .time_unix_s = time_ok ? (uint32_t)d.time_unix_s : 0,
+        .distance_m = d.distance_m > 0.0f ? (uint32_t)d.distance_m : 0,
+        .ascent_m = whole_meters_u16(d.ascent_m),
+        .descent_m = whole_meters_u16(d.descent_m),
+    };
+    // Name first so scanner apps (nRF Connect) show which device it is.
+    uint8_t ad[2 + sizeof(DEVICE_NAME) - 1 + SPINIX_BC_AD_LEN];
+    size_t name_len = sizeof(DEVICE_NAME) - 1;
+    ad[0] = (uint8_t)(1 + name_len);
+    ad[1] = 0x09;  // complete local name
+    memcpy(&ad[2], DEVICE_NAME, name_len);
+    size_t len = 2 + name_len;
+    len += spinix_broadcast_encode(&b, &ad[len], sizeof(ad) - len);
+    int err = hal_ble_broadcast_set(ad, len);
+    if (err != HAL_OK && !warned) {
+        APP_LOGW("broadcast not updated: %s", hal_err_str(err));
+    }
+    warned = err != HAL_OK;
 }
 
 static bool send_text(hal_ble_conn_t conn, const char *text) {
@@ -187,6 +231,7 @@ void task_ble(void *param) {
         if (hal_queue_receive(&cmd_queue, &msg, wait_ms) != HAL_OK) {
             if (hal_now_us() < next_live_us) continue;
             send_live();
+            broadcast_live();
             next_live_us += LIVE_PERIOD_US;
             if (next_live_us < hal_now_us()) {
                 next_live_us = hal_now_us() + LIVE_PERIOD_US;  // fell behind (track transfer)

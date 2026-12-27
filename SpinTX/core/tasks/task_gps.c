@@ -1,5 +1,6 @@
 #include "task_gps.h"
 
+#include "climb.h"
 #include "data.h"
 #include "hal_log.h"
 #include "hal_os.h"
@@ -26,6 +27,7 @@ void task_gps(void *params) {
 
     static nmea_decoder_t decoder;
     nmea_decoder_init(&decoder);
+    static climb_t climb;
 
     int64_t last_line_us = hal_now_us();
     bool receiving = false;
@@ -67,6 +69,8 @@ void task_gps(void *params) {
                      (double)fix.lat_deg, (double)fix.lon_deg, (double)fix.altitude_m,
                      (double)fix.speed_kmh, fix.sats_in_use);
             data_set_gps(fix.lat_deg, fix.lon_deg, fix.altitude_m, fix.speed_kmh);
+            climb_update(&climb, fix.altitude_m);
+            data_set_climb(climb.ascent_m, climb.descent_m);
         }
 
         // Warn once per outage: missing module, wrong wiring or wrong baud rate.

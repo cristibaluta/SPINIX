@@ -16,12 +16,14 @@ static void HAL_ISR_ATTR hall_isr(hal_pin_t pin, void *ctx) {
         sensor->interval_us = now - sensor->last_pulse_time;
     }
     sensor->last_pulse_time = now;
+    sensor->pulses++;
     hal_critical_exit(key);
 }
 
 bool hall_sensor_init(hall_sensor_t *sensor, hal_pin_t pin) {
     sensor->last_pulse_time = 0;
     sensor->interval_us = 0;
+    sensor->pulses = 0;
     sensor->enabled = false;
 
     int err = hal_gpio_input_init(pin);
@@ -53,4 +55,8 @@ bool hall_sensor_get_interval_us(hall_sensor_t *sensor, int64_t timeout_us, int6
 
     *interval_us = interval;
     return true;
+}
+
+uint32_t hall_sensor_pulses(const hall_sensor_t *sensor) {
+    return sensor->pulses;  // 32-bit: a single, atomic read
 }

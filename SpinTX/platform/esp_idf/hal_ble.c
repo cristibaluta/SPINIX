@@ -15,6 +15,14 @@
 APP_LOG_MODULE(hal_ble);
 
 // NimBLE host. One connection at a time: advertising restarts when it ends.
+// Advertising uses the BLE 5 extended API (with BLE_EXT_ADV, NimBLE compiles out the
+// legacy one), two sets:
+//   ADV_PHONE  legacy PDUs, connectable + scannable, for the phone; stops while connected
+//   ADV_BCAST  extended PDUs, non-connectable, live values for SpinRX; always on
+#define ADV_PHONE 0
+#define ADV_BCAST 1
+#define BCAST_ITVL_MIN_MS 200
+#define BCAST_ITVL_MAX_MS 250
 
 // 25AE14xx-05D3-4C5B-8281-93D4E07420CF, little-endian.
 #define SPINTX_UUID(n) \
@@ -33,6 +41,12 @@ static hal_ble_rx_cb_t rx_cb;
 static hal_ble_conn_cb_t conn_cb;
 static uint16_t val_handle;
 static uint8_t own_addr_type;
+static volatile bool synced;  // advertising sets configured
+
+// Latest broadcast data, set by hal_ble_broadcast_set, sent again after a host reset.
+static portMUX_TYPE bcast_lock = portMUX_INITIALIZER_UNLOCKED;
+static uint8_t bcast_data[HAL_BLE_BROADCAST_MAX];
+static size_t bcast_len;
 
 // Single connection, so one set of subscription flags and one indication in flight.
 static volatile bool notify_enabled;
@@ -88,6 +102,7 @@ static void finish_indication(int result) {
 }
 
 static void advertise(void);
+static int push_broadcast(void);
 
 static int on_gap_event(struct ble_gap_event *event, void *arg) {
     (void)arg;
@@ -112,7 +127,13 @@ static int on_gap_event(struct ble_gap_event *event, void *arg) {
         break;
 
     case BLE_GAP_EVENT_ADV_COMPLETE:
-        advertise();
+        // Both sets advertise forever: the phone set ends when a phone connects
+        // (reason 0; restarted on disconnect).
+        if (event->adv_complete.instance == ADV_BCAST) {
+            push_broadcast();
+        } else if (event->adv_complete.reason != 0) {
+            advertise();
+        }
         break;
 
     case BLE_GAP_EVENT_SUBSCRIBE:
@@ -141,18 +162,49 @@ static int on_gap_event(struct ble_gap_event *event, void *arg) {
 }
 
 static void advertise(void) {
-    // Advertising data: flags + service UUID (3 + 18 of 31 bytes). Name in the scan response.
+    int rc = ble_gap_ext_adv_start(ADV_PHONE, 0, 0);
+    if (rc != 0 && rc != BLE_HS_EALREADY) {
+        APP_LOGE("advertising start: %d", rc);
+    }
+}
+
+static int set_fields(uint8_t instance, const struct ble_hs_adv_fields *fields, bool scan_rsp) {
+    struct os_mbuf *om = os_msys_get_pkthdr(BLE_HS_ADV_MAX_SZ, 0);
+    if (om == NULL) return BLE_HS_ENOMEM;
+    int rc = ble_hs_adv_set_fields_mbuf(fields, om);
+    if (rc != 0) {
+        os_mbuf_free_chain(om);
+        return rc;
+    }
+    // Both consume om.
+    return scan_rsp ? ble_gap_ext_adv_rsp_set_data(instance, om) : ble_gap_ext_adv_set_data(instance, om);
+}
+
+// Advertising data: flags + service UUID (3 + 18 of 31 bytes). Name in the scan response.
+static int configure_phone_set(void) {
+    struct ble_gap_ext_adv_params params = {
+        .connectable = 1,
+        .scannable = 1,
+        .legacy_pdu = 1,
+        .itvl_min = BLE_GAP_ADV_FAST_INTERVAL1_MIN,
+        .itvl_max = BLE_GAP_ADV_FAST_INTERVAL1_MAX,
+        .own_addr_type = own_addr_type,
+        .primary_phy = BLE_HCI_LE_PHY_1M,
+        .secondary_phy = BLE_HCI_LE_PHY_1M,
+        .tx_power = 127,  // no preference
+        .sid = ADV_PHONE,
+    };
+    int rc = ble_gap_ext_adv_configure(ADV_PHONE, &params, NULL, on_gap_event, NULL);
+    if (rc != 0) return rc;
+
     struct ble_hs_adv_fields fields = {
         .flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP,
         .uuids128 = &svc_uuid,
         .num_uuids128 = 1,
         .uuids128_is_complete = 1,
     };
-    int rc = ble_gap_adv_set_fields(&fields);
-    if (rc != 0) {
-        APP_LOGE("adv data: %d", rc);
-        return;
-    }
+    rc = set_fields(ADV_PHONE, &fields, false);
+    if (rc != 0) return rc;
 
     const char *name = ble_svc_gap_device_name();
     struct ble_hs_adv_fields rsp = {
@@ -160,20 +212,40 @@ static void advertise(void) {
         .name_len = (uint8_t)strlen(name),
         .name_is_complete = 1,
     };
-    rc = ble_gap_adv_rsp_set_fields(&rsp);
-    if (rc != 0) {
-        APP_LOGE("scan response: %d", rc);
-        return;
-    }
+    return set_fields(ADV_PHONE, &rsp, true);
+}
 
-    struct ble_gap_adv_params params = {
-        .conn_mode = BLE_GAP_CONN_MODE_UND,
-        .disc_mode = BLE_GAP_DISC_MODE_GEN,
+static int configure_broadcast_set(void) {
+    struct ble_gap_ext_adv_params params = {
+        .itvl_min = BLE_GAP_ADV_ITVL_MS(BCAST_ITVL_MIN_MS),
+        .itvl_max = BLE_GAP_ADV_ITVL_MS(BCAST_ITVL_MAX_MS),
+        .own_addr_type = own_addr_type,  // same, fixed address: SpinRX binds to it
+        .primary_phy = BLE_HCI_LE_PHY_1M,
+        .secondary_phy = BLE_HCI_LE_PHY_1M,
+        .tx_power = 127,
+        .sid = ADV_BCAST,
     };
-    rc = ble_gap_adv_start(own_addr_type, NULL, BLE_HS_FOREVER, &params, on_gap_event, NULL);
+    return ble_gap_ext_adv_configure(ADV_BCAST, &params, NULL, on_gap_event, NULL);
+}
+
+// Sends the latest broadcast data to the controller and makes sure the set runs.
+static int push_broadcast(void) {
+    uint8_t buf[HAL_BLE_BROADCAST_MAX];
+    portENTER_CRITICAL(&bcast_lock);
+    size_t len = bcast_len;
+    memcpy(buf, bcast_data, len);
+    portEXIT_CRITICAL(&bcast_lock);
+    if (!synced || len == 0) return HAL_OK;  // on_sync sends it
+
+    struct os_mbuf *om = ble_hs_mbuf_from_flat(buf, (uint16_t)len);
+    if (om == NULL) return HAL_ERR_NO_SPACE;
+    int rc = ble_gap_ext_adv_set_data(ADV_BCAST, om);  // consumes om
+    if (rc == 0) rc = ble_gap_ext_adv_start(ADV_BCAST, 0, 0);
     if (rc != 0 && rc != BLE_HS_EALREADY) {
-        APP_LOGE("advertising start: %d", rc);
+        APP_LOGE("broadcast: %d", rc);
+        return HAL_ERR_IO;
     }
+    return HAL_OK;
 }
 
 static void on_sync(void) {
@@ -183,10 +255,23 @@ static void on_sync(void) {
         APP_LOGE("no usable address: %d", rc);
         return;
     }
+    rc = configure_phone_set();
+    if (rc != 0) {
+        APP_LOGE("phone advertising set: %d", rc);
+        return;
+    }
+    rc = configure_broadcast_set();
+    if (rc != 0) {
+        APP_LOGE("broadcast advertising set: %d", rc);
+        return;
+    }
+    synced = true;
     advertise();
+    push_broadcast();
 }
 
 static void on_reset(int reason) {
+    synced = false;
     APP_LOGW("host reset: %d", reason);
 }
 
@@ -262,4 +347,13 @@ int hal_ble_send(hal_ble_conn_t conn, const uint8_t *data, size_t len) {
 size_t hal_ble_max_payload(hal_ble_conn_t conn) {
     uint16_t mtu = ble_att_mtu(conn);  // 0 if not connected
     return mtu > 3 ? mtu - 3u : 0;
+}
+
+int hal_ble_broadcast_set(const uint8_t *ad, size_t len) {
+    if (ad == NULL || len == 0 || len > HAL_BLE_BROADCAST_MAX) return HAL_ERR_INVALID;
+    portENTER_CRITICAL(&bcast_lock);
+    memcpy(bcast_data, ad, len);
+    bcast_len = len;
+    portEXIT_CRITICAL(&bcast_lock);
+    return push_broadcast();
 }

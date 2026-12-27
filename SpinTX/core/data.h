@@ -24,6 +24,10 @@ typedef struct {
     bool baro_valid;
     float pressure_hpa;
     uint8_t heart_rate;
+    // Since SpinTX started. distance: task_speed_cadence; ascent/descent: task_gps
+    float distance_m;
+    float ascent_m;
+    float descent_m;
 } bike_data_t;
 
 typedef enum {
@@ -49,6 +53,8 @@ void data_clear_barometer(void);
 void data_set_heart_rate(uint8_t hr);
 void data_set_wheel_speed(float speed_kmh);
 void data_set_cadence(uint8_t cadence_rpm);
+void data_add_distance(float meters);
+void data_set_climb(float ascent_m, float descent_m);
 
 // Returns a copy of the data
 bike_data_t data_get_snapshot(void);

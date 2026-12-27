@@ -33,8 +33,13 @@ void task_speed_cadence(void *params) {
     static hall_sensor_t crank = {0};
     hall_sensor_init(&wheel, HAL_PIN_WHEEL);
     hall_sensor_init(&crank, HAL_PIN_CRANK);
+    uint32_t wheel_pulses = hall_sensor_pulses(&wheel);
 
     while (1) {
+        uint32_t pulses = hall_sensor_pulses(&wheel);
+        data_add_distance((float)(uint32_t)(pulses - wheel_pulses) * s_circumference);
+        wheel_pulses = pulses;
+
         float speed = 0.0f;
         float cadence = 0.0f;
         int64_t interval_us;

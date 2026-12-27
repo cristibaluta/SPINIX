@@ -201,3 +201,52 @@ size_t hal_ble_max_payload(hal_ble_conn_t id) {
     bt_conn_unref(conn);
     return mtu > 3 ? mtu - 3u : 0;
 }
+
+// Broadcast set: extended, non-connectable, 1M PHY, identity address (fixed: SpinRX
+// binds to it). Created on first use; the connectable set above is the legacy one.
+#define BCAST_ITVL_MIN_MS 200
+#define BCAST_ITVL_MAX_MS 250
+#define BCAST_MAX_FIELDS  8
+
+static struct bt_le_ext_adv *bcast_adv;
+static bool bcast_started;
+static K_MUTEX_DEFINE(bcast_lock);
+
+int hal_ble_broadcast_set(const uint8_t *ad, size_t len) {
+    if (ad == NULL || len == 0 || len > HAL_BLE_BROADCAST_MAX) return HAL_ERR_INVALID;
+
+    // Zephyr takes the AD structures one by one.
+    struct bt_data fields[BCAST_MAX_FIELDS];
+    size_t count = 0;
+    for (size_t i = 0; i < len; i += 1 + ad[i]) {
+        if (ad[i] == 0 || i + 1 + ad[i] > len || count == ARRAY_SIZE(fields)) return HAL_ERR_INVALID;
+        fields[count++] = (struct bt_data){
+            .type = ad[i + 1],
+            .data_len = (uint8_t)(ad[i] - 1),
+            .data = &ad[i + 2],
+        };
+    }
+
+    int err = 0;
+    k_mutex_lock(&bcast_lock, K_FOREVER);
+    if (bcast_adv == NULL) {
+        struct bt_le_adv_param param = BT_LE_ADV_PARAM_INIT(
+            BT_LE_ADV_OPT_EXT_ADV | BT_LE_ADV_OPT_USE_IDENTITY | BT_LE_ADV_OPT_NO_2M,
+            BT_GAP_MS_TO_ADV_INTERVAL(BCAST_ITVL_MIN_MS), BT_GAP_MS_TO_ADV_INTERVAL(BCAST_ITVL_MAX_MS),
+            NULL);
+        param.sid = 1;
+        err = bt_le_ext_adv_create(&param, NULL, &bcast_adv);
+        if (err != 0) APP_LOGE("broadcast set create failed (%d)", err);
+    }
+    if (err == 0) {
+        err = bt_le_ext_adv_set_data(bcast_adv, fields, count, NULL, 0);
+        if (err != 0) APP_LOGE("broadcast data failed (%d)", err);
+    }
+    if (err == 0 && !bcast_started) {
+        err = bt_le_ext_adv_start(bcast_adv, BT_LE_EXT_ADV_START_DEFAULT);
+        if (err != 0) APP_LOGE("broadcast start failed (%d)", err);
+        bcast_started = err == 0;
+    }
+    k_mutex_unlock(&bcast_lock);
+    return err == 0 ? HAL_OK : HAL_ERR_IO;
+}

@@ -90,6 +90,21 @@ void data_set_cadence(uint8_t cadence_rpm) {
     }
 }
 
+void data_add_distance(float meters) {
+    if (hal_mutex_lock(&s_mutex, LOCK_TIMEOUT_MS) == HAL_OK) {
+        s_data.distance_m += meters;
+        hal_mutex_unlock(&s_mutex);
+    }
+}
+
+void data_set_climb(float ascent_m, float descent_m) {
+    if (hal_mutex_lock(&s_mutex, LOCK_TIMEOUT_MS) == HAL_OK) {
+        s_data.ascent_m = ascent_m;
+        s_data.descent_m = descent_m;
+        hal_mutex_unlock(&s_mutex);
+    }
+}
+
 // returns a full copy — caller works on the copy, not the live data
 bike_data_t data_get_snapshot(void) {
     bike_data_t snapshot = {0};

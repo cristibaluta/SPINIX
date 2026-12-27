@@ -1,0 +1,11 @@
+menu "SpinRX"
+
+    config SPINRX_TIMEZONE
+        string "Time zone (POSIX TZ string)"
+        default "EET-2EEST,M3.5.0/3,M10.5.0/4"
+        help
+            Local time for the clock; SpinTX sends UTC. The default is
+            Romania (EET, summer time EEST). Format: POSIX TZ variable, e.g.
+            "CET-1CEST,M3.5.0,M10.5.0/3" for Central Europe, "UTC0" for UTC.
+
+endmenu

@@ -5,3 +5,10 @@
 CONFIG_IDF_TARGET="esp32c3"
 CONFIG_BT_ENABLED=y
 CONFIG_BT_NIMBLE_ENABLED=y
+# BLE 5 extended advertising: 2 sets, the phone's (legacy PDUs, connectable) and the
+# broadcast for SpinRX. MAX_EXT_ADV_INSTANCES counts the sets beyond the first.
+CONFIG_BT_NIMBLE_EXT_ADV=y
+CONFIG_BT_NIMBLE_MAX_EXT_ADV_INSTANCES=1
+CONFIG_BT_NIMBLE_EXT_ADV_MAX_SIZE=64
+# CONFIG_BT_NIMBLE_ENABLE_PERIODIC_ADV is not set
+# CONFIG_BT_NIMBLE_EXT_SCAN is not set
