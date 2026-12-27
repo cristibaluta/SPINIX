@@ -20,6 +20,9 @@ APP_LOG_MODULE(ble);
 #define MAX_CMD_LEN   64
 #define MAX_CHUNK_LEN 256  // largest value we build; the MTU may allow less
 #define LIVE_PERIOD_US 1000000
+// Testing without a GPS module: broadcast a random timestamp instead of the GPS time.
+// Set to 0 once a GPS is fitted.
+#define BROADCAST_FAKE_TIME 1
 
 typedef struct {
     hal_ble_conn_t conn;
@@ -86,11 +89,28 @@ static uint16_t whole_meters_u16(float m) {
     return m <= 0.0f ? 0 : m >= (float)UINT16_MAX ? UINT16_MAX : (uint16_t)m;
 }
 
+#if BROADCAST_FAKE_TIME
+// xorshift32: a test value, not for anything secret.
+static uint32_t fake_time(void) {
+    static uint32_t x;
+    if (x == 0) x = (uint32_t)hal_now_us() | 1u;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    return x;
+}
+#endif
+
 // Puts the current values in the broadcast that SpinRX listens to (no connection).
 static void broadcast_live(void) {
     static bool warned;
     bike_data_t d = data_get_snapshot();
     bool time_ok = d.time_valid && d.time_unix_s > 0 && d.time_unix_s <= (int64_t)UINT32_MAX;
+    uint32_t time_unix_s = time_ok ? (uint32_t)d.time_unix_s : 0;  // GPS time
+#if BROADCAST_FAKE_TIME
+    time_unix_s = fake_time();
+    time_ok = true;
+#endif
     spinix_broadcast_t b = {
         .flags = (d.gps_valid ? SPINIX_BC_F_GPS : 0) | (time_ok ? SPINIX_BC_F_TIME : 0) |
                  (d.env_valid ? SPINIX_BC_F_ENV : 0) | (d.baro_valid ? SPINIX_BC_F_BARO : 0) |
@@ -103,7 +123,7 @@ static void broadcast_live(void) {
         .humidity_pct = d.humidity_pct,
         .pressure_hpa = d.pressure_hpa,
         .heart_rate = d.heart_rate,
-        .time_unix_s = time_ok ? (uint32_t)d.time_unix_s : 0,
+        .time_unix_s = time_unix_s,
         .distance_m = d.distance_m > 0.0f ? (uint32_t)d.distance_m : 0,
         .ascent_m = whole_meters_u16(d.ascent_m),
         .descent_m = whole_meters_u16(d.descent_m),

@@ -27,6 +27,7 @@ static void test_round_trip(void) {
     assert(n == SPINIX_BC_AD_LEN && n == 31);  // fits a legacy advertisement
     assert(ad[0] == 30 && ad[1] == 0xFF && ad[2] == 0xFF && ad[3] == 0xFF);
     assert(ad[4] == 'S' && ad[5] == 2);
+    assert(ad[6] == 0x80 && ad[7] == 0x4D && ad[8] == 0x2B && ad[9] == 0x6B);  // time first (LE)
 
     spinix_broadcast_t out;
     assert(spinix_broadcast_decode(ad, n, &out));

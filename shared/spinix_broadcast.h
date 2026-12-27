@@ -19,16 +19,16 @@
  *    0   1  magic 'S'
  *    1   1  version (2). A receiver accepts its own version with a longer payload
  *           (extended advertising): new fields are only ever appended.
- *    2   1  flags, SPINIX_BC_F_*: which groups below are valid
- *    3   2  wheel speed, 0.1 km/h (u16)
- *    5   1  cadence, rpm (u8)
- *    6   2  GPS speed, 0.1 km/h (u16)            GPS
- *    8   2  altitude, m (i16)                      GPS
- *   10   2  temperature, 0.1 C (i16)               ENV
- *   12   1  humidity, % (u8)                       ENV
- *   13   2  pressure, 0.1 hPa (u16)                BARO
- *   15   1  heart rate, bpm (u8)                   HR
- *   16   4  time, unix seconds UTC (u32)           TIME
+ *    2   4  time, unix seconds UTC, from GPS (u32)  TIME
+ *    6   1  flags, SPINIX_BC_F_*: which groups below are valid
+ *    7   2  wheel speed, 0.1 km/h (u16)
+ *    9   1  cadence, rpm (u8)
+ *   10   2  GPS speed, 0.1 km/h (u16)            GPS
+ *   12   2  altitude, m (i16)                      GPS
+ *   14   2  temperature, 0.1 C (i16)               ENV
+ *   16   1  humidity, % (u8)                       ENV
+ *   17   2  pressure, 0.1 hPa (u16)                BARO
+ *   19   1  heart rate, bpm (u8)                   HR
  *   20   3  distance since SpinTX started, m (u24)
  *   23   2  ascent since SpinTX started, m (u16)
  *   25   2  descent since SpinTX started, m (u16)

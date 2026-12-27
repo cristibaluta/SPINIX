@@ -43,18 +43,18 @@ size_t spinix_broadcast_encode(const spinix_broadcast_t *b, uint8_t *ad, size_t 
     uint8_t *p = ad + 4;
     p[0] = 'S';
     p[1] = SPINIX_BC_VERSION;
-    p[2] = f;
-    put_u16(p + 3, (uint32_t)clamp_round(b->wheel_speed_kmh * 10.0f, 0, UINT16_MAX));
-    p[5] = b->cadence_rpm;
+    put_u32(p + 2, (f & SPINIX_BC_F_TIME) ? b->time_unix_s : 0);
+    p[6] = f;
+    put_u16(p + 7, (uint32_t)clamp_round(b->wheel_speed_kmh * 10.0f, 0, UINT16_MAX));
+    p[9] = b->cadence_rpm;
     bool gps = f & SPINIX_BC_F_GPS;
-    put_u16(p + 6, gps ? (uint32_t)clamp_round(b->gps_speed_kmh * 10.0f, 0, UINT16_MAX) : 0);
-    put_u16(p + 8, gps ? (uint16_t)clamp_round(b->altitude_m, INT16_MIN, INT16_MAX) : 0);
+    put_u16(p + 10, gps ? (uint32_t)clamp_round(b->gps_speed_kmh * 10.0f, 0, UINT16_MAX) : 0);
+    put_u16(p + 12, gps ? (uint16_t)clamp_round(b->altitude_m, INT16_MIN, INT16_MAX) : 0);
     bool env = f & SPINIX_BC_F_ENV;
-    put_u16(p + 10, env ? (uint16_t)clamp_round(b->temperature_c * 10.0f, INT16_MIN, INT16_MAX) : 0);
-    p[12] = env ? (uint8_t)clamp_round(b->humidity_pct, 0, 100) : 0;
-    put_u16(p + 13, (f & SPINIX_BC_F_BARO) ? (uint32_t)clamp_round(b->pressure_hpa * 10.0f, 0, UINT16_MAX) : 0);
-    p[15] = (f & SPINIX_BC_F_HR) ? b->heart_rate : 0;
-    put_u32(p + 16, (f & SPINIX_BC_F_TIME) ? b->time_unix_s : 0);
+    put_u16(p + 14, env ? (uint16_t)clamp_round(b->temperature_c * 10.0f, INT16_MIN, INT16_MAX) : 0);
+    p[16] = env ? (uint8_t)clamp_round(b->humidity_pct, 0, 100) : 0;
+    put_u16(p + 17, (f & SPINIX_BC_F_BARO) ? (uint32_t)clamp_round(b->pressure_hpa * 10.0f, 0, UINT16_MAX) : 0);
+    p[19] = (f & SPINIX_BC_F_HR) ? b->heart_rate : 0;
     put_u24(p + 20, b->distance_m < SPINIX_BC_DISTANCE_MAX ? b->distance_m : SPINIX_BC_DISTANCE_MAX);
     put_u16(p + 23, b->ascent_m);
     put_u16(p + 25, b->descent_m);
@@ -66,16 +66,16 @@ static bool decode_payload(const uint8_t *p, size_t len, spinix_broadcast_t *out
         return false;
     }
     *out = (spinix_broadcast_t){
-        .flags = p[2],
-        .wheel_speed_kmh = get_u16(p + 3) / 10.0f,
-        .cadence_rpm = p[5],
-        .gps_speed_kmh = get_u16(p + 6) / 10.0f,
-        .altitude_m = (int16_t)get_u16(p + 8),
-        .temperature_c = (int16_t)get_u16(p + 10) / 10.0f,
-        .humidity_pct = p[12],
-        .pressure_hpa = get_u16(p + 13) / 10.0f,
-        .heart_rate = p[15],
-        .time_unix_s = get_u32(p + 16),
+        .time_unix_s = get_u32(p + 2),
+        .flags = p[6],
+        .wheel_speed_kmh = get_u16(p + 7) / 10.0f,
+        .cadence_rpm = p[9],
+        .gps_speed_kmh = get_u16(p + 10) / 10.0f,
+        .altitude_m = (int16_t)get_u16(p + 12),
+        .temperature_c = (int16_t)get_u16(p + 14) / 10.0f,
+        .humidity_pct = p[16],
+        .pressure_hpa = get_u16(p + 17) / 10.0f,
+        .heart_rate = p[19],
         .distance_m = get_u16(p + 20) | ((uint32_t)p[22] << 16),
         .ascent_m = get_u16(p + 23),
         .descent_m = get_u16(p + 25),
