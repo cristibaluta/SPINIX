@@ -40,10 +40,19 @@ struct ContentView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("SpinTX")
             .toolbar {
-                NavigationLink {
-                    SettingsView()
-                } label: {
-                    Image(systemName: "gearshape")
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink {
+                        RidesView()
+                    } label: {
+                        Label("Rides", systemImage: "map")
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        SettingsView()
+                    } label: {
+                        Label("Settings", systemImage: "gearshape")
+                    }
                 }
             }
         }
@@ -199,4 +208,5 @@ extension View {
 #Preview {
     ContentView()
         .environment(SpinTXConnection())
+        .environment(StravaClient())
 }

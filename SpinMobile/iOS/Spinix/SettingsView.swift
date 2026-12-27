@@ -3,13 +3,18 @@
 //  Spinix
 //
 
+import AuthenticationServices
 import SpinixSDK
 import SwiftUI
 
 struct SettingsView: View {
     @Environment(SpinTXConnection.self) private var spintx
+    @Environment(StravaClient.self) private var strava
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     /// What the user typed; starts as the value read from SpinTX. Not persisted.
     @State private var newCircumferenceMm: Int?
+    @State private var stravaBusy = false
+    @State private var stravaError: String?
 
     private var range: ClosedRange<Int> { Wheel.circumferenceRangeMm }
 
@@ -70,10 +75,55 @@ struct SettingsView: View {
                 }
                 .disabled(!spintx.isConnected)
             }
+
+            stravaSection
         }
         .navigationTitle("Settings")
         .onChange(of: spintx.wheelCircumferenceMm, initial: true) { _, mm in
             newCircumferenceMm = mm
+        }
+    }
+
+    private var stravaSection: some View {
+        Section {
+            if !strava.isConfigured {
+                Text("Add the client ID and secret to StravaSecrets.plist and rebuild the app.")
+                    .foregroundStyle(.secondary)
+            } else if strava.isConnected {
+                LabeledContent("Connected as", value: strava.athleteName ?? "Strava athlete")
+                Button("Disconnect", role: .destructive) {
+                    stravaBusy = true
+                    Task {
+                        await strava.disconnect()
+                        stravaBusy = false
+                    }
+                }
+                .disabled(stravaBusy)
+            } else {
+                Button("Connect Strava") {
+                    stravaError = nil
+                    stravaBusy = true
+                    Task {
+                        do {
+                            try await strava.connect(using: webAuthenticationSession)
+                        } catch ASWebAuthenticationSessionError.canceledLogin {
+                            // User closed the login page.
+                        } catch {
+                            stravaError = error.localizedDescription
+                        }
+                        stravaBusy = false
+                    }
+                }
+                .disabled(stravaBusy)
+            }
+        } header: {
+            Text("Strava")
+        } footer: {
+            if let stravaError {
+                Text(stravaError).foregroundStyle(.red)
+            } else {
+                Text("Used to upload rides from the Rides screen. Only upload permission is requested.")
+            }
         }
     }
 
@@ -90,4 +140,5 @@ struct SettingsView: View {
         SettingsView()
     }
     .environment(SpinTXConnection())
+    .environment(StravaClient())
 }

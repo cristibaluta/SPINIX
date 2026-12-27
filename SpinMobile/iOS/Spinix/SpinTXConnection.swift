@@ -21,6 +21,13 @@ final class SpinTXConnection: NSObject {
         case connected
     }
 
+    enum TrackDownload: Equatable {
+        case idle
+        case receiving(bytes: Int)
+        /// The whole track file (see `TrackFile`).
+        case done(String)
+    }
+
     private(set) var state = State.bluetoothOff
     private(set) var values = BikeValues()
     /// Last line received, without the trailing newline.
@@ -29,6 +36,7 @@ final class SpinTXConnection: NSObject {
     private(set) var wheelCircumferenceMm: Int?
     /// Result of the last command sent, for the UI.
     private(set) var commandStatus: String?
+    private(set) var trackDownload = TrackDownload.idle
 
     var isConnected: Bool { state == .connected }
 
@@ -54,6 +62,13 @@ final class SpinTXConnection: NSObject {
 
     func setLed(_ color: SpinTXCommand.LedColor) {
         send(.setLed(color))
+    }
+
+    /// Copies the whole track file from SpinTX; follow `trackDownload`.
+    func downloadTrack() {
+        guard isConnected else { return }
+        trackDownload = .receiving(bytes: 0)
+        send(.getTrack, reportStatus: false)
     }
 
     private func send(_ command: SpinTXCommand, reportStatus: Bool = true) {
@@ -98,6 +113,9 @@ final class SpinTXConnection: NSObject {
         rawLine = ""
         wheelCircumferenceMm = nil
         commandStatus = nil
+        if case .receiving = trackDownload {
+            trackDownload = .idle
+        }
     }
 
     // MARK: Received data
@@ -110,9 +128,14 @@ final class SpinTXConnection: NSObject {
                 rawLine = line
             case .wheel(let mm):
                 wheelCircumferenceMm = mm
-            case .trackStarted, .track:
-                break
+            case .trackStarted:
+                trackDownload = .receiving(bytes: 0)
+            case .track(let text):
+                trackDownload = .done(text)
             }
+        }
+        if case .receiving = trackDownload {
+            trackDownload = .receiving(bytes: receiver.trackBytesReceived)
         }
     }
 }
