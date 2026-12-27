@@ -71,8 +71,21 @@ final class SpinTXConnection: NSObject {
     private func scan() {
         guard central.state == .poweredOn else { return }
         resetSession()
+        // SpinTX takes one connection and stops advertising while it has one, and iOS
+        // leaves peripherals already connected to the phone (e.g. by another app) out
+        // of scan results. Share that connection instead.
+        if let connected = central.retrieveConnectedPeripherals(withServices: [Self.serviceUUID]).first {
+            connect(connected)
+            return
+        }
         state = .scanning
         central.scanForPeripherals(withServices: [Self.serviceUUID])
+    }
+
+    private func connect(_ peripheral: CBPeripheral) {
+        self.peripheral = peripheral
+        state = .connecting
+        central.connect(peripheral)
     }
 
     private func resetSession() {
@@ -126,9 +139,7 @@ extension SpinTXConnection: CBCentralManagerDelegate {
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
         guard self.peripheral == nil else { return }
         central.stopScan()
-        self.peripheral = peripheral
-        state = .connecting
-        central.connect(peripheral)
+        connect(peripheral)
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
