@@ -4,6 +4,65 @@
 ## Layout
 - `core/` app logic and tasks (shared by all MCUs), `platform/<sdk>/` SDK-specific code, `targets/<mcu>/` one buildable project per MCU. See [PLAN.md](PLAN.md).
 
+## Hardware
+SpinTX runs on either board; both builds have the same features. Every part is
+optional: a missing one is reported at boot and skipped. All parts run on 3.3 V.
+
+### Parts
+| Part | What for | Bus | Address / speed |
+|---|---|---|---|
+| AHT20 | temperature, humidity | I2C | 0x38 |
+| DPS310 | air pressure (altitude change, ascent/descent) | I2C | 0x76 |
+| GPS module (any NMEA, e.g. u-blox NEO-6M/M8N) | position, GPS speed, altitude, time | UART, receive only | 9600 baud |
+| Wheel hall sensor (or reed switch) + magnet on a spoke | speed, distance | GPIO, switches to GND | internal pull-up |
+| Crank hall sensor (or reed switch) + magnet on the crank | cadence | GPIO, switches to GND | internal pull-up |
+| Push button | nothing yet (only logs a press) | GPIO, switches to GND | internal pull-up |
+| Status LED | sensor check at boot, purple while a phone is connected | on the board | |
+| Flash for the track log | ride recording (LittleFS) | XIAO: on board; ESP: external SPI | |
+| LD2410C presence radar | planned, not wired yet | GPIO (OUT pin) | |
+
+Heart rate has a field in the data but no sensor yet.
+
+### Seeed XIAO nRF52840 (current board)
+Pins are set in [targets/nrf52840/boards/xiao_ble.overlay](targets/nrf52840/boards/xiao_ble.overlay).
+
+| XIAO pin | Connects to |
+|---|---|
+| D0 | wheel hall sensor signal |
+| D1 | crank hall sensor signal |
+| D2 | button (other side to GND) |
+| D3 | free |
+| D4 (SDA) | AHT20 SDA, DPS310 SDA |
+| D5 (SCL) | AHT20 SCL, DPS310 SCL |
+| D6 (TX) | not connected |
+| D7 (RX) | GPS TX |
+| 3V3 | VCC of the sensors and the GPS |
+| GND | GND of everything, other side of the hall sensors and the button |
+
+On board: RGB LED (status), 2 MB QSPI flash (track log), battery charger (BAT+/BAT-
+pads on the back).
+
+### ESP32-C3
+Expects the ESP32-C3-DevKitM-1 layout: WS2812 LED on GPIO 8, BOOT button on GPIO 9.
+Pins are set in [platform/esp_idf/pins.h](platform/esp_idf/pins.h) and
+[platform/esp_idf/board_pins.c](platform/esp_idf/board_pins.c).
+
+| GPIO | Connects to |
+|---|---|
+| 5 | AHT20 SDA, DPS310 SDA |
+| 6 | AHT20 SCL, DPS310 SCL |
+| 20 | GPS TX (UART1 receive; GPIO 20 is also the UART0 console RX) |
+| 9 | button (the board's BOOT button) |
+| 8 | status LED (the board's WS2812) |
+| 2 | external SPI flash CS |
+| not set | wheel and crank hall sensors: pick free GPIOs and set `PIN_HALL_WHEEL` / `PIN_HALL_CRANK` |
+| 3V3, GND | as on the XIAO |
+
+Not finished on the ESP32-C3: the external flash has no SPI bus pins yet, so track
+recording is off (TODO in `platform/esp_idf/hal_fs.c`). Avoid GPIO 18/19 (USB).
+`pins.h` still lists e-paper pins from when the display was on SpinTX: the display is
+now on SpinRX.
+
 ## Getting started (ESP32-C3)
 - install esp-idf v6
 - source ~/.espressif/tools/activate_idf_v6.0.sh (activates idf.py command in this session)

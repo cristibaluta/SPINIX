@@ -2,6 +2,32 @@
 
 Handlebar display for SpinTX: ESP32-C3 + 1.54" 200x200 e-paper (SSD1681).
 
+## Hardware
+| Part | What for | Bus |
+|---|---|---|
+| ESP32-C3 board (ESP32-C3-DevKitM-1 layout: BOOT button on GPIO 9) | everything: BLE, display, button | |
+| 1.54" 200x200 black/white e-paper, SSD1681 controller (e.g. Waveshare / WeAct module) | the screen | SPI, write only, 1 MHz |
+| Push button | layouts, hide notification, re-bind (see below) | GPIO, switches to GND, internal pull-up |
+
+No sensors: all values come from SpinTX. Pins are set in
+[platform/esp_idf/pins.h](platform/esp_idf/pins.h).
+
+| GPIO | Connects to (e-paper pin name) |
+|---|---|
+| 2 | CLK (SCK) |
+| 4 | DIN (MOSI / SDA) |
+| 10 | CS |
+| 3 | DC |
+| 1 | RST |
+| 0 | BUSY |
+| 9 | button (the board's BOOT button) |
+| 3V3 | VCC of the display |
+| GND | GND of the display, other side of the button |
+| 5, 6, 8 | reserved (I2C SDA, SCL, LED), not used yet |
+
+GPIO 2, 8 and 9 are strapping pins read at reset: don't connect anything that pulls
+them low at power-on. Avoid GPIO 18/19 (USB) and 20/21 (serial console).
+
 ## How it gets the values
 SpinTX broadcasts its live values once per second in a normal BLE advertisement
 (no connection, no pairing). SpinRX only listens. The format is in
@@ -56,7 +82,7 @@ show over the current layout.
 Time zone: `idf.py menuconfig` → SpinRX (default Romania).
 
 ## Layout
-Same architecture as SpinTX, ESP32-C3 only:
+ESP32-C3 only:
 - `core/` portable app (tasks: receiver, phone, display with LVGL, buttons; `ancs.c`
   and `text.c` are tested on the computer: see `test/test_phone.c`)
 - `hal/` the interfaces core uses (`hal_ble.h`, `hal_display.h`, ...)
