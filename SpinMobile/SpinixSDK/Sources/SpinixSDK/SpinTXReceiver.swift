@@ -1,0 +1,61 @@
+/// Turns the values SpinTX sends over BLE (notifications or indications, in order) into
+/// messages. Protocol: SpinTX core/ble_protocol.h.
+///
+/// Every value holds whole lines. Live lines come once per second while subscribed.
+/// After the GET_GPS command the recorded track comes as "BEGIN\n", its lines, then
+/// "END\n"; live lines pause meanwhile.
+public struct SpinTXReceiver: Sendable {
+    public enum Message: Equatable, Sendable {
+        /// A live line, without its newline. Apply it to `BikeValues`.
+        case live(String)
+        /// The recorded track started arriving.
+        case trackStarted
+        /// The whole recorded track, in the track file format (see `TrackFile`).
+        case track(String)
+    }
+
+    private var pending: [UInt8] = []  // after the last '\n'
+    private var track: [UInt8]?        // between BEGIN and END
+
+    public init() {}
+
+    /// Bytes received so far of the recorded track, for progress.
+    public var trackBytesReceived: Int { track?.count ?? 0 }
+
+    public mutating func receive<Bytes: Sequence>(_ bytes: Bytes) -> [Message] where Bytes.Element == UInt8 {
+        var messages: [Message] = []
+        for byte in bytes {
+            guard byte == UInt8(ascii: "\n") else {
+                pending.append(byte)
+                continue
+            }
+            let line = pending
+            pending.removeAll(keepingCapacity: true)
+
+            if track != nil {
+                if line == Self.end {
+                    messages.append(.track(String(decoding: track!, as: UTF8.self)))
+                    track = nil
+                } else {
+                    track!.append(contentsOf: line)
+                    track!.append(byte)
+                }
+            } else if line == Self.begin {
+                track = []
+                messages.append(.trackStarted)
+            } else if !line.isEmpty {
+                messages.append(.live(String(decoding: line, as: UTF8.self)))
+            }
+        }
+        return messages
+    }
+
+    /// Call when the connection is lost: drops partial lines and an unfinished track.
+    public mutating func reset() {
+        pending.removeAll()
+        track = nil
+    }
+
+    private static let begin = Array("BEGIN".utf8)
+    private static let end = Array("END".utf8)
+}

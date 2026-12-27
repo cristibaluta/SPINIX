@@ -6,6 +6,7 @@
 import CoreBluetooth
 import Foundation
 import Observation
+import SpinixSDK
 
 /// Finds the SpinTX bike computer, stays connected and keeps its latest values.
 /// Protocol: SpinTX core/ble_protocol.h.
@@ -35,8 +36,7 @@ final class SpinTXConnection: NSObject {
     @ObservationIgnored private var central: CBCentralManager!
     @ObservationIgnored private var peripheral: CBPeripheral?
     @ObservationIgnored private var characteristic: CBCharacteristic?
-    @ObservationIgnored private var pending = ""        // text after the last '\n'
-    @ObservationIgnored private var inTrackTransfer = false
+    @ObservationIgnored private var receiver = SpinTXReceiver()
 
     override init() {
         super.init()
@@ -91,8 +91,7 @@ final class SpinTXConnection: NSObject {
     private func resetSession() {
         peripheral = nil
         characteristic = nil
-        pending = ""
-        inTrackTransfer = false
+        receiver.reset()
         values = BikeValues()
         rawLine = ""
         commandStatus = nil
@@ -101,22 +100,11 @@ final class SpinTXConnection: NSObject {
     // MARK: Received data
 
     private func receive(_ data: Data) {
-        pending += String(decoding: data, as: UTF8.self)
-        while let newline = pending.firstIndex(of: "\n") {
-            let line = String(pending[..<newline])
-            pending.removeSubrange(...newline)
-            handle(line: line)
-        }
-    }
-
-    private func handle(line: String) {
-        switch line {
-        case "BEGIN": inTrackTransfer = true   // recorded track (GET_GPS), not live data
-        case "END": inTrackTransfer = false
-        default:
-            guard !inTrackTransfer, !line.isEmpty else { return }
-            values.apply(line: line)
-            rawLine = line
+        for message in receiver.receive(data) {
+            if case .live(let line) = message {
+                values.apply(line: line)
+                rawLine = line
+            }
         }
     }
 }

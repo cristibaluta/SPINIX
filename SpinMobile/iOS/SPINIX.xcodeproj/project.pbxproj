@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		56E426B02F51A00000350BA6 /* SpinixSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 56E426B12F51A00000350BA6 /* SpinixSDK */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		56E426872F4B5F4500350BA6 /* SPINIX.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SPINIX.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -23,6 +27,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				56E426B02F51A00000350BA6 /* SpinixSDK in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -64,6 +69,9 @@
 				56E426892F4B5F4500350BA6 /* Spinix */,
 			);
 			name = SPINIX;
+			packageProductDependencies = (
+				56E426B12F51A00000350BA6 /* SpinixSDK */,
+			);
 			productName = Plants;
 			productReference = 56E426872F4B5F4500350BA6 /* SPINIX.app */;
 			productType = "com.apple.product-type.application";
@@ -92,6 +100,9 @@
 			);
 			mainGroup = 56E4267E2F4B5F4400350BA6;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				56E426B22F51A00000350BA6 /* XCLocalSwiftPackageReference "../SpinixSDK" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 56E426882F4B5F4500350BA6 /* Products */;
 			projectDirPath = "";
@@ -336,6 +347,20 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		56E426B22F51A00000350BA6 /* XCLocalSwiftPackageReference "../SpinixSDK" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../SpinixSDK;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		56E426B12F51A00000350BA6 /* SpinixSDK */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SpinixSDK;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 56E4267F2F4B5F4400350BA6 /* Project object */;
 }

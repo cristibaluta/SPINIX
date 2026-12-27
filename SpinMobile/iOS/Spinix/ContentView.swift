@@ -86,8 +86,9 @@ struct ContentView: View {
             }
             HStack {
                 Image(systemName: "clock")
-                if let time = spintx.values.time {
-                    Text(time, format: .dateTime.hour().minute().second())
+                if let unixTime = spintx.values.unixTime {
+                    Text(Date(timeIntervalSince1970: TimeInterval(unixTime)),
+                         format: .dateTime.hour().minute().second())
                         .monospacedDigit()
                 } else {
                     Text("No time yet")
