@@ -28,6 +28,13 @@ final class SpinTXConnection: NSObject {
         case done(String)
     }
 
+    enum TrackClear: Equatable {
+        case idle
+        case clearing
+        case cleared
+        case failed
+    }
+
     private(set) var state = State.bluetoothOff
     /// Name of the SpinTX in use (e.g. "spn-t"); nil while none is.
     private(set) var deviceName: String?
@@ -39,6 +46,9 @@ final class SpinTXConnection: NSObject {
     /// Result of the last command sent, for the UI.
     private(set) var commandStatus: String?
     private(set) var trackDownload = TrackDownload.idle
+    private(set) var trackClear = TrackClear.idle
+    /// Firmware version of the SpinTX in use, e.g. "1.0"; nil until read after connecting.
+    private(set) var firmwareVersion: String?
 
     var isConnected: Bool { state == .connected }
 
@@ -71,6 +81,13 @@ final class SpinTXConnection: NSObject {
         guard isConnected else { return }
         trackDownload = .receiving(bytes: 0)
         send(.getTrack, reportStatus: false)
+    }
+
+    /// Deletes the track recorded on SpinTX; follow `trackClear`.
+    func clearTrack() {
+        guard isConnected else { return }
+        trackClear = .clearing
+        send(.clearTrack, reportStatus: false)
     }
 
     private func send(_ command: SpinTXCommand, reportStatus: Bool = true) {
@@ -117,6 +134,10 @@ final class SpinTXConnection: NSObject {
         rawLine = ""
         wheelCircumferenceMm = nil
         commandStatus = nil
+        firmwareVersion = nil
+        if trackClear == .clearing {
+            trackClear = .idle
+        }
         if case .receiving = trackDownload {
             trackDownload = .idle
         }
@@ -136,6 +157,10 @@ final class SpinTXConnection: NSObject {
                 trackDownload = .receiving(bytes: 0)
             case .track(let text):
                 trackDownload = .done(text)
+            case .trackCleared(let ok):
+                trackClear = ok ? .cleared : .failed
+            case .version(let version):
+                firmwareVersion = version
             }
         }
         if case .receiving = trackDownload {
@@ -206,7 +231,9 @@ extension SpinTXConnection: CBPeripheralDelegate {
             return
         }
         state = .connected
-        send(.getWheel, reportStatus: false)  // SpinTX replies once subscribed
+        // SpinTX replies once subscribed
+        send(.getWheel, reportStatus: false)
+        send(.getVersion, reportStatus: false)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
@@ -215,6 +242,9 @@ extension SpinTXConnection: CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        if error != nil, trackClear == .clearing {
+            trackClear = .failed
+        }
         guard reportWriteResult else { return }
         commandStatus = error.map { "Failed: \($0.localizedDescription)" } ?? "Sent"
     }

@@ -62,6 +62,14 @@ final class SpinixSDKTests: XCTestCase {
         XCTAssertEqual(r.receive(Array("T-\nWHEEL:0.6700\nWHEEL:x\n".utf8)), [.live("T-"), .wheel(circumferenceMm: 2105)])
     }
 
+    func testVersionAndClear() {
+        XCTAssertEqual(SpinTXCommand.getVersion.text, "GET_VERSION")
+        XCTAssertEqual(SpinTXCommand.clearTrack.text, "CLEAR_TRACK")
+        var r = SpinTXReceiver()
+        XCTAssertEqual(r.receive(Array("VERSION:1.0\nCLEAR:OK\nCLEAR:FAILED\nT-\n".utf8)),
+                       [.version("1.0"), .trackCleared(true), .trackCleared(false), .live("T-")])
+    }
+
     func testDateMath() {
         XCTAssertEqual(UTCTime.iso8601(0), "1970-01-01T00:00:00Z")
         XCTAssertEqual(UTCTime.iso8601(1_798_365_600), "2026-12-27T10:00:00Z")

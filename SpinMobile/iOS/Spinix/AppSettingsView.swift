@@ -47,6 +47,7 @@ struct AppSettingsView: View {
                 LabeledContent("Status", value: "Connected")
             }
             if spinrx.isSetUp {
+                LabeledContent("Firmware", value: spinrx.firmwareVersion ?? "–")
                 Button("Forget SpinRX", role: .destructive) { spinrx.forget() }
             }
         } header: {

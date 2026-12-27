@@ -11,6 +11,7 @@
 #include "task_speed_cadence.h"
 #include "task_storage.h"
 #include "task_weather.h"
+#include "version.h"
 
 APP_LOG_MODULE(app);
 
@@ -35,8 +36,10 @@ static void start(hal_task_t *task, const char *name, hal_task_fn_t fn, hal_prio
 }
 
 void app_start(void) {
+    APP_LOGI("SpinTX firmware %s", FIRMWARE_VERSION);
     data_init();  // before any task touches the shared data
     app_settings_init();
+    storage_init();
 
     start(&s_gps_task, "gps", task_gps, HAL_PRIO_NORMAL);
     start(&s_weather_task, "weather", task_weather, HAL_PRIO_NORMAL);

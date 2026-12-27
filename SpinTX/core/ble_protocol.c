@@ -35,6 +35,10 @@ ble_cmd_t ble_protocol_parse(const uint8_t *data, size_t len) {
 
     if (starts_with(data, len, "GET_GPS", &rest, &rest_len)) {
         cmd.type = BLE_CMD_GET_TRACK;
+    } else if (starts_with(data, len, "CLEAR_TRACK", &rest, &rest_len)) {
+        cmd.type = BLE_CMD_CLEAR_TRACK;
+    } else if (starts_with(data, len, "GET_VERSION", &rest, &rest_len)) {
+        cmd.type = BLE_CMD_GET_VERSION;
     } else if (starts_with(data, len, "GET_WHEEL", &rest, &rest_len)) {
         cmd.type = BLE_CMD_GET_WHEEL;
     } else if (starts_with(data, len, "SET_WHEEL:", &rest, &rest_len)) {

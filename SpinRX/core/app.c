@@ -7,6 +7,7 @@
 #include "task_display.h"
 #include "task_phone.h"
 #include "task_receiver.h"
+#include "version.h"
 
 APP_LOG_MODULE(app);
 
@@ -36,6 +37,7 @@ static void start(hal_task_t *task, const char *name, hal_task_fn_t fn, hal_prio
 }
 
 void app_start(void) {
+    APP_LOGI("SpinRX firmware %s", FIRMWARE_VERSION);
     receiver_init();
     phone_init();
     display_init();
@@ -46,7 +48,7 @@ void app_start(void) {
     start(&s_buttons_task, "buttons", task_buttons, HAL_PRIO_NORMAL);
 
     // Last: its callbacks feed the tasks above
-    int err = hal_ble_start(BLE_NAME, &s_ble_callbacks);
+    int err = hal_ble_start(BLE_NAME, FIRMWARE_VERSION, &s_ble_callbacks);
     if (err != HAL_OK) {
         APP_LOGE("BLE not started: %s", hal_err_str(err));
     }

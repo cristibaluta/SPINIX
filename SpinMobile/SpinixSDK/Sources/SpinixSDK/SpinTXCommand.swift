@@ -6,6 +6,10 @@ public enum SpinTXCommand: Equatable, Sendable {
 
     /// Recorded track; arrives as `SpinTXReceiver.Message.trackStarted`, then `.track`.
     case getTrack
+    /// Deletes the recorded track; arrives as `SpinTXReceiver.Message.trackCleared`.
+    case clearTrack
+    /// Firmware version; arrives as `SpinTXReceiver.Message.version`.
+    case getVersion
     /// Wheel size stored on SpinTX; arrives as `SpinTXReceiver.Message.wheel`.
     case getWheel
     /// Stores the wheel size on SpinTX, which replies like `getWheel`.
@@ -21,6 +25,8 @@ public enum SpinTXCommand: Equatable, Sendable {
     var text: String {
         switch self {
         case .getTrack: "GET_GPS"
+        case .clearTrack: "CLEAR_TRACK"
+        case .getVersion: "GET_VERSION"
         case .getWheel: "GET_WHEEL"
         case .setWheel(let mm): "SET_WHEEL:" + UTCTime.fixed(Wheel.diameterM(circumferenceMm: mm), decimals: 4)
         case .setLed(.red): "SET_RED"

@@ -1,5 +1,6 @@
 #include "hal_fs.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -81,10 +82,14 @@ int hal_fs_init(void) {
     return HAL_OK;
 }
 
+static bool make_path(char path[MAX_PATH], const char *name) {
+    int n = snprintf(path, MAX_PATH, MOUNT_POINT "/%s", name);
+    return n >= 0 && n < MAX_PATH;
+}
+
 int hal_fs_open(const char *name, hal_fs_mode_t mode) {
     char path[MAX_PATH];
-    int n = snprintf(path, sizeof(path), MOUNT_POINT "/%s", name);
-    if (n < 0 || n >= (int)sizeof(path)) return HAL_ERR_INVALID;
+    if (!make_path(path, name)) return HAL_ERR_INVALID;
 
     int flags = mode == HAL_FS_APPEND ? (O_WRONLY | O_CREAT | O_APPEND) : O_RDONLY;
     int fd = open(path, flags, 0644);
@@ -108,6 +113,13 @@ int hal_fs_sync(int file) {
 
 int hal_fs_close(int file) {
     return close(file) == 0 ? HAL_OK : HAL_ERR_IO;
+}
+
+int hal_fs_remove(const char *name) {
+    char path[MAX_PATH];
+    if (!make_path(path, name)) return HAL_ERR_INVALID;
+    if (unlink(path) == 0) return HAL_OK;
+    return errno == ENOENT ? HAL_ERR_NOT_FOUND : HAL_ERR_IO;
 }
 
 int hal_fs_info(uint32_t *total_bytes, uint32_t *used_bytes) {

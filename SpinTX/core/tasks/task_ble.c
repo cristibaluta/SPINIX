@@ -14,6 +14,7 @@
 #include "task_rgb_led.h"
 #include "task_storage.h"
 #include "track_line.h"
+#include "version.h"
 
 APP_LOG_MODULE(ble);
 
@@ -258,6 +259,18 @@ void task_ble(void *param) {
         case BLE_CMD_GET_TRACK:
             APP_LOGI("track requested");
             send_track(msg.conn);
+            break;
+        case BLE_CMD_CLEAR_TRACK:
+            APP_LOGI("track clear requested");
+            if (!send_text(msg.conn, storage_clear_track() == HAL_OK ? BLE_PROTOCOL_CLEAR_OK
+                                                                    : BLE_PROTOCOL_CLEAR_FAILED)) {
+                APP_LOGW("clear reply not sent (not subscribed?)");
+            }
+            break;
+        case BLE_CMD_GET_VERSION:
+            if (!send_text(msg.conn, BLE_PROTOCOL_VERSION_PREFIX FIRMWARE_VERSION "\n")) {
+                APP_LOGW("version reply not sent (not subscribed?)");
+            }
             break;
         case BLE_CMD_GET_WHEEL:
             send_wheel(msg.conn);

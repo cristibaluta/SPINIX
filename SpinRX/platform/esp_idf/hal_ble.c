@@ -33,6 +33,10 @@ static const ble_uuid128_t spinrx_svc_uuid =
 static const ble_uuid128_t spinrx_paired_uuid =
     BLE_UUID128_INIT(0xcf, 0x20, 0x74, 0xe0, 0xd4, 0x93, 0x81, 0x82,
                      0x5b, 0x4c, 0xd3, 0x05, 0x52, 0x14, 0xae, 0x25);
+// Firmware version, text. 25AE1453-05D3-4C5B-8281-93D4E07420CF
+static const ble_uuid128_t spinrx_version_uuid =
+    BLE_UUID128_INIT(0xcf, 0x20, 0x74, 0xe0, 0xd4, 0x93, 0x81, 0x82,
+                     0x5b, 0x4c, 0xd3, 0x05, 0x53, 0x14, 0xae, 0x25);
 // Apple Notification Center Service, from Apple's specification.
 // 7905F431-B5CE-4E99-A40F-4B1E122D00D0
 static const ble_uuid128_t ancs_svc_uuid =
@@ -61,11 +65,28 @@ static int on_paired_read(uint16_t conn, uint16_t attr, struct ble_gatt_access_c
                                                                      : BLE_ATT_ERR_INSUFFICIENT_RES;
 }
 
+static const char *s_version;
+
+static int on_version_read(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *ctxt,
+                           void *arg) {
+    (void)conn;
+    (void)attr;
+    (void)arg;
+    return os_mbuf_append(ctxt->om, s_version, (uint16_t)strlen(s_version)) == 0
+               ? 0
+               : BLE_ATT_ERR_INSUFFICIENT_RES;
+}
+
 static const struct ble_gatt_chr_def s_spinrx_chrs[] = {
     {
         .uuid = &spinrx_paired_uuid.u,
         .access_cb = on_paired_read,
         .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN,
+    },
+    {
+        .uuid = &spinrx_version_uuid.u,
+        .access_cb = on_version_read,
+        .flags = BLE_GATT_CHR_F_READ,
     },
     {0},
 };
@@ -442,14 +463,16 @@ static void host_task(void *param) {
     nimble_port_freertos_deinit();
 }
 
-int hal_ble_start(const char *name, const hal_ble_callbacks_t *cb) {
-    if (name == NULL || strlen(name) == 0 || strlen(name) > NAME_MAX_LEN || cb == NULL ||
+int hal_ble_start(const char *name, const char *firmware_version, const hal_ble_callbacks_t *cb) {
+    if (name == NULL || strlen(name) == 0 || strlen(name) > NAME_MAX_LEN ||
+        firmware_version == NULL || cb == NULL ||
         cb->on_adv == NULL || cb->on_phone == NULL || cb->on_ancs_source == NULL ||
         cb->on_ancs_data == NULL) {
         return HAL_ERR_INVALID;
     }
     s_cb = cb;
     s_name = name;
+    s_version = firmware_version;
     if (nimble_port_init() != ESP_OK) return HAL_ERR_IO;
 
     ble_hs_cfg.sync_cb = on_sync;

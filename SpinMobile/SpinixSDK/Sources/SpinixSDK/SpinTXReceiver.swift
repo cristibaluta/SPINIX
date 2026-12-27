@@ -14,6 +14,10 @@ public struct SpinTXReceiver: Sendable {
         case track(String)
         /// Wheel size stored on SpinTX: reply to `SpinTXCommand.getWheel` / `.setWheel`.
         case wheel(circumferenceMm: Int)
+        /// Reply to `SpinTXCommand.clearTrack`: whether the track was deleted.
+        case trackCleared(Bool)
+        /// Firmware version, e.g. "1.0": reply to `SpinTXCommand.getVersion`.
+        case version(String)
     }
 
     private var pending: [UInt8] = []  // after the last '\n'
@@ -50,6 +54,10 @@ public struct SpinTXReceiver: Sendable {
                 if let diameter = Double(text) {
                     messages.append(.wheel(circumferenceMm: Wheel.circumferenceMm(diameterM: diameter)))
                 }
+            } else if line.starts(with: Self.clearPrefix) {
+                messages.append(.trackCleared(line.dropFirst(Self.clearPrefix.count).elementsEqual(Self.ok)))
+            } else if line.starts(with: Self.versionPrefix) {
+                messages.append(.version(String(decoding: line.dropFirst(Self.versionPrefix.count), as: UTF8.self)))
             } else if !line.isEmpty {
                 messages.append(.live(String(decoding: line, as: UTF8.self)))
             }
@@ -66,4 +74,7 @@ public struct SpinTXReceiver: Sendable {
     private static let begin = Array("BEGIN".utf8)
     private static let end = Array("END".utf8)
     private static let wheelPrefix = Array("WHEEL:".utf8)
+    private static let clearPrefix = Array("CLEAR:".utf8)
+    private static let ok = Array("OK".utf8)
+    private static let versionPrefix = Array("VERSION:".utf8)
 }

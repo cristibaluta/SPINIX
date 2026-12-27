@@ -11,6 +11,9 @@
 //                               into each value, then "END\n". Live lines pause meanwhile;
 //                               lines received before BEGIN are live lines. The file
 //                               starts a full line at every boot.
+//   CLEAR_TRACK                 deletes the recorded track; recording goes on in an
+//                               empty file. Replies "CLEAR:OK\n" or "CLEAR:FAILED\n"
+//   GET_VERSION                 replies "VERSION:<firmware version>\n", e.g. "VERSION:1.0\n"
 //   SET_WHEEL:<metres>          wheel diameter, 0.3 .. 1.5; replies like GET_WHEEL
 //   GET_WHEEL                   replies "WHEEL:<metres>\n", the stored wheel diameter
 //                               (4 decimals, e.g. "WHEEL:0.6700\n")
@@ -28,10 +31,15 @@
 
 #define BLE_PROTOCOL_BEGIN "BEGIN\n"
 #define BLE_PROTOCOL_END "END\n"
+#define BLE_PROTOCOL_CLEAR_OK "CLEAR:OK\n"
+#define BLE_PROTOCOL_CLEAR_FAILED "CLEAR:FAILED\n"
+#define BLE_PROTOCOL_VERSION_PREFIX "VERSION:"
 
 typedef enum {
     BLE_CMD_UNKNOWN,  // unknown command or invalid argument
     BLE_CMD_GET_TRACK,
+    BLE_CMD_CLEAR_TRACK,
+    BLE_CMD_GET_VERSION,
     BLE_CMD_GET_WHEEL,
     BLE_CMD_SET_WHEEL,
     BLE_CMD_SET_LED,

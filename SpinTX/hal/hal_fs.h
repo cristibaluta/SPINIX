@@ -17,4 +17,6 @@ int hal_fs_write(int file, const void *data, size_t len); // bytes written
 // Commits written data to flash: it survives a power loss and other open handles see it.
 int hal_fs_sync(int file);
 int hal_fs_close(int file);
+// Deletes a closed file. HAL_ERR_NOT_FOUND if it doesn't exist.
+int hal_fs_remove(const char *name);
 int hal_fs_info(uint32_t *total_bytes, uint32_t *used_bytes);

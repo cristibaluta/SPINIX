@@ -54,10 +54,14 @@ static struct fs_file_t *get_file(int file) {
     return &files[file];
 }
 
+static bool make_path(char path[MAX_PATH], const char *name) {
+    int n = snprintf(path, MAX_PATH, MOUNT_POINT "/%s", name);
+    return n >= 0 && n < MAX_PATH;
+}
+
 int hal_fs_open(const char *name, hal_fs_mode_t mode) {
     char path[MAX_PATH];
-    int n = snprintf(path, sizeof(path), MOUNT_POINT "/%s", name);
-    if (n < 0 || n >= (int)sizeof(path)) return HAL_ERR_INVALID;
+    if (!make_path(path, name)) return HAL_ERR_INVALID;
 
     fs_mode_t flags = mode == HAL_FS_APPEND ? (FS_O_WRITE | FS_O_CREATE | FS_O_APPEND) : FS_O_READ;
     int result = HAL_ERR_NO_SPACE;
@@ -107,6 +111,14 @@ int hal_fs_close(int file) {
     k_mutex_lock(&files_lock, K_FOREVER);
     file_used[file] = false;
     k_mutex_unlock(&files_lock);
+    return err == 0 ? HAL_OK : HAL_ERR_IO;
+}
+
+int hal_fs_remove(const char *name) {
+    char path[MAX_PATH];
+    if (!make_path(path, name)) return HAL_ERR_INVALID;
+    int err = fs_unlink(path);
+    if (err == -ENOENT) return HAL_ERR_NOT_FOUND;
     return err == 0 ? HAL_OK : HAL_ERR_IO;
 }
 

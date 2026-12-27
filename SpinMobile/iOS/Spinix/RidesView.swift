@@ -10,6 +10,7 @@ import SwiftUI
 struct RidesView: View {
     @Environment(SpinTXConnection.self) private var spintx
     @Environment(RideStore.self) private var rides
+    @State private var received: ReceivedTrack?
 
     var body: some View {
         List {
@@ -35,6 +36,14 @@ struct RidesView: View {
             }
         }
         .navigationTitle("Rides")
+        .onChange(of: spintx.trackDownload) { _, download in
+            if case .done(let text) = download {
+                received = ReceivedTrack(text: text)
+            }
+        }
+        .sheet(item: $received) { track in
+            ReceivedTrackView(track: track)
+        }
     }
 
     @ViewBuilder
