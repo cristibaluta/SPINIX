@@ -6,10 +6,6 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXBuildFile section */
-		56E4269D2F4B6CAB00350BA6 /* BlueSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 56E4269C2F4B6CAB00350BA6 /* BlueSwift */; };
-/* End PBXBuildFile section */
-
 /* Begin PBXFileReference section */
 		56E426872F4B5F4500350BA6 /* SPINIX.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SPINIX.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -27,7 +23,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				56E4269D2F4B6CAB00350BA6 /* BlueSwift in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -69,9 +64,6 @@
 				56E426892F4B5F4500350BA6 /* Spinix */,
 			);
 			name = SPINIX;
-			packageProductDependencies = (
-				56E4269C2F4B6CAB00350BA6 /* BlueSwift */,
-			);
 			productName = Plants;
 			productReference = 56E426872F4B5F4500350BA6 /* SPINIX.app */;
 			productType = "com.apple.product-type.application";
@@ -100,9 +92,6 @@
 			);
 			mainGroup = 56E4267E2F4B5F4400350BA6;
 			minimizedProjectReferenceProxies = 1;
-			packageReferences = (
-				56E4269B2F4B6CAB00350BA6 /* XCRemoteSwiftPackageReference "BlueSwift" */,
-			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 56E426882F4B5F4500350BA6 /* Products */;
 			projectDirPath = "";
@@ -266,8 +255,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
-				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Connect to ESP";
-				INFOPLIST_KEY_NSBluetoothPeripheralUsageDescription = "Connect to ESP";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Connects to your SpinTX bike computer.";
+				INFOPLIST_KEY_NSBluetoothPeripheralUsageDescription = "Connects to your SpinTX bike computer.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -301,8 +290,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
-				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Connect to ESP";
-				INFOPLIST_KEY_NSBluetoothPeripheralUsageDescription = "Connect to ESP";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Connects to your SpinTX bike computer.";
+				INFOPLIST_KEY_NSBluetoothPeripheralUsageDescription = "Connects to your SpinTX bike computer.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -347,25 +336,6 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
-
-/* Begin XCRemoteSwiftPackageReference section */
-		56E4269B2F4B6CAB00350BA6 /* XCRemoteSwiftPackageReference "BlueSwift" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/netguru/BlueSwift";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.1.6;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		56E4269C2F4B6CAB00350BA6 /* BlueSwift */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 56E4269B2F4B6CAB00350BA6 /* XCRemoteSwiftPackageReference "BlueSwift" */;
-			productName = BlueSwift;
-		};
-/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 56E4267F2F4B5F4400350BA6 /* Project object */;
 }

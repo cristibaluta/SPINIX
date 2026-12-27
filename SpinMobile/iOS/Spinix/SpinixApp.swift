@@ -9,14 +9,12 @@ import SwiftUI
 
 @main
 struct SpinixApp: App {
-    let model = Model()
+    @State private var spintx = SpinTXConnection()
+
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .onAppear() {
-//                    model.start()
-                }
-                .environmentObject(model)
+                .environment(spintx)
         }
     }
 }
