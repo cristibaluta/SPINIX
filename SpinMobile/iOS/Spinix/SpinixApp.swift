@@ -11,12 +11,27 @@ import SwiftUI
 struct SpinixApp: App {
     @State private var spintx = SpinTXConnection()
     @State private var strava = StravaClient()
+    @State private var rides = RideStore()
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environment(spintx)
                 .environment(strava)
+                .environment(rides)
+                .onChange(of: spintx.trackDownload) { _, download in
+                    guard case .done(let text) = download else { return }
+                    Task {
+                        await rides.importTrackFile(text)
+                        await rides.uploadFinishedRides(using: strava)
+                    }
+                }
+                .task(id: strava.isConnected) {
+                    await rides.uploadFinishedRides(using: strava)
+                }
+                .onChange(of: rides.autoUpload) {
+                    Task { await rides.uploadFinishedRides(using: strava) }
+                }
         }
     }
 }

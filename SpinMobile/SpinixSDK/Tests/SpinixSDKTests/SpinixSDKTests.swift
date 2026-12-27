@@ -128,4 +128,58 @@ final class SpinixSDKTests: XCTestCase {
         XCTAssertFalse(gpx.contains("gpxtpx:cad"))  // no cadence sensor
         XCTAssertTrue(gpx.hasSuffix("  </trk>\n</gpx>\n"))
     }
+
+    func testGPXRoundTrip() {
+        let day = CalendarDay(year: 2026, month: 12, day: 27)
+        let track = Track(day: day, segments: [
+            [
+                TrackPoint(unixTime: 1_798_365_600, latitudeDeg: 45.75372, longitudeDeg: 21.22571, altitudeM: 92.4,
+                           gpsSpeedKmh: 18.0, cadenceRpm: 80, temperatureC: 21.4),
+                TrackPoint(unixTime: 1_798_365_601, latitudeDeg: 45.7538, longitudeDeg: 21.2259, cadenceRpm: 0),
+            ],
+            [TrackPoint(unixTime: 1_798_365_700, latitudeDeg: -0.5, longitudeDeg: -1.25, altitudeM: -3)],
+        ])
+        XCTAssertEqual(GPX.tracks(from: GPX.document([track])), [track])
+
+        // Other writers: namespace prefixes, offsets, fractions, entities, untimed points
+        let other = """
+        <?xml version="1.0"?><!-- x > y --><gpx><wpt lat="1" lon="2"><time>2026-01-01T00:00:00Z</time></wpt>
+        <trk><name>Morning &amp; ride</name><trkseg>
+        <trkpt lon='21.5' lat='45.5'><ele>100</ele><time>2026-12-27T12:00:00.250+02:00</time>
+        <extensions><ns3:TrackPointExtension><ns3:atemp>5</ns3:atemp><ns3:hr>120</ns3:hr></ns3:TrackPointExtension></extensions></trkpt>
+        <trkpt lat="45.6" lon="21.6"/><trkpt lat="45.7" lon="21.7"></trkpt>
+        </trkseg></trk></gpx>
+        """
+        XCTAssertEqual(GPX.tracks(from: other), [Track(day: day, segments: [[
+            TrackPoint(unixTime: 1_798_365_600, latitudeDeg: 45.5, longitudeDeg: 21.5, altitudeM: 100, temperatureC: 5),
+        ]])])
+
+        XCTAssertEqual(CalendarDay("2026-12-27"), day)
+        XCTAssertNil(CalendarDay("2026-13-01"))
+        XCTAssertNil(CalendarDay("27.12.2026"))
+    }
+
+    func testRideStats() {
+        // 0.001° of latitude ≈ 111.2 m; 10 s apart = 40 km/h
+        func point(_ t: Int64, _ lat: Double, _ alt: Double) -> TrackPoint {
+            TrackPoint(unixTime: t, latitudeDeg: lat, longitudeDeg: 21, altitudeM: alt, gpsSpeedKmh: 40,
+                       cadenceRpm: t == 0 ? 0 : 90, temperatureC: 20)
+        }
+        let track = Track(day: CalendarDay(year: 2026, month: 12, day: 27), segments: [
+            [point(0, 45.000, 100), point(10, 45.001, 102), point(20, 45.002, 105),
+             point(30, 45.002, 104), point(40, 45.003, 100)],  // stopped from 20 to 30 s
+            [point(100, 46.000, 200)],
+        ])
+        let stats = RideStats(track)
+        XCTAssertEqual(stats.startTime, 0)
+        XCTAssertEqual(stats.endTime, 100)
+        XCTAssertEqual(stats.pointCount, 6)
+        XCTAssertEqual(stats.distanceM, 333.6, accuracy: 0.5)  // not across the gap
+        XCTAssertEqual(stats.movingSeconds, 30)
+        XCTAssertEqual(stats.averageSpeedKmh!, 40.0, accuracy: 0.1)
+        XCTAssertEqual(stats.climbM, 5)  // 100 -> 105; +2 alone is noise
+        XCTAssertEqual(stats.maxSpeedKmh, 40)
+        XCTAssertEqual(stats.averageTemperatureC, 20)
+        XCTAssertEqual(stats.averageCadenceRpm, 90)
+    }
 }

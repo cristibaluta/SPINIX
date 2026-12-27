@@ -10,6 +10,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(SpinTXConnection.self) private var spintx
     @Environment(StravaClient.self) private var strava
+    @Environment(RideStore.self) private var rides
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     /// What the user typed; starts as the value read from SpinTX. Not persisted.
     @State private var newCircumferenceMm: Int?
@@ -91,6 +92,7 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             } else if strava.isConnected {
                 LabeledContent("Connected as", value: strava.athleteName ?? "Strava athlete")
+                Toggle("Send finished rides automatically", isOn: Bindable(rides).autoUpload)
                 Button("Disconnect", role: .destructive) {
                     stravaBusy = true
                     Task {
@@ -122,7 +124,7 @@ struct SettingsView: View {
             if let stravaError {
                 Text(stravaError).foregroundStyle(.red)
             } else {
-                Text("Used to upload rides from the Rides screen. Only upload permission is requested.")
+                Text("Rides are sent from the Rides screen. Automatic sending waits until a ride's day is over and it was downloaded again on a later day, so the ride is complete. Only upload permission is requested.")
             }
         }
     }
@@ -141,4 +143,5 @@ struct SettingsView: View {
     }
     .environment(SpinTXConnection())
     .environment(StravaClient())
+    .environment(RideStore())
 }

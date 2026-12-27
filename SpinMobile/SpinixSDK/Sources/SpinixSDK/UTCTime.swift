@@ -1,5 +1,5 @@
 /// A calendar day.
-public struct CalendarDay: Hashable, Comparable, Sendable, CustomStringConvertible {
+public struct CalendarDay: Hashable, Comparable, Codable, Sendable, LosslessStringConvertible {
     public let year: Int
     public let month: Int  // 1...12
     public let day: Int    // 1...31
@@ -8,6 +8,15 @@ public struct CalendarDay: Hashable, Comparable, Sendable, CustomStringConvertib
         self.year = year
         self.month = month
         self.day = day
+    }
+
+    /// Parses "2026-12-27".
+    public init?(_ description: String) {
+        let parts = description.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
+              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
+              (1...12).contains(month), (1...31).contains(day) else { return nil }
+        self.init(year: year, month: month, day: day)
     }
 
     /// The day containing `unixTime` shifted by `utcOffsetSeconds`.
@@ -46,6 +55,48 @@ enum UTCTime {
         let month = mp < 10 ? mp + 3 : mp - 9
         let year = yoe + era * 400 + (month <= 2 ? 1 : 0)
         return (Int(year), Int(month), Int(day))
+    }
+
+    /// Inverse of `civil(fromDays:)`.
+    static func days(fromCivil year: Int, _ month: Int, _ day: Int) -> Int64 {
+        let y = Int64(month <= 2 ? year - 1 : year)
+        let era = (y >= 0 ? y : y - 399) / 400
+        let yoe = y - era * 400
+        let mp = Int64(month > 2 ? month - 3 : month + 9)
+        let doy = (153 * mp + 2) / 5 + Int64(day) - 1
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146_097 + doe - 719_468
+    }
+
+    /// Parses "2026-12-27T10:00:00Z", also with fractional seconds or a "+02:00" offset.
+    static func unixTime(iso8601 text: Substring) -> Int64? {
+        let b = Array(text.utf8)
+        func number(_ from: Int, _ count: Int) -> Int? {
+            guard from + count <= b.count else { return nil }
+            var value = 0
+            for c in b[from..<from + count] {
+                guard c >= 48, c <= 57 else { return nil }
+                value = value * 10 + Int(c - 48)
+            }
+            return value
+        }
+        guard b.count >= 19, b[4] == 45, b[7] == 45, b[10] == 84 || b[10] == 116, b[13] == 58, b[16] == 58,
+              let year = number(0, 4), let month = number(5, 2), let day = number(8, 2),
+              let hour = number(11, 2), let minute = number(14, 2), let second = number(17, 2) else {
+            return nil
+        }
+        var i = 19
+        if i < b.count, b[i] == 46 {  // ".123"
+            i += 1
+            while i < b.count, b[i] >= 48, b[i] <= 57 { i += 1 }
+        }
+        var offset = 0
+        if i < b.count, b[i] == 43 || b[i] == 45 {  // "+02:00" / "-05:00"
+            guard let h = number(i + 1, 2), let m = number(i + 4, 2) else { return nil }
+            offset = (h * 3600 + m * 60) * (b[i] == 45 ? -1 : 1)
+        }
+        return days(fromCivil: year, month, day) * 86_400
+            + Int64(hour * 3600 + minute * 60 + second - offset)
     }
 
     /// ISO 8601 in UTC: "2026-12-27T10:00:00Z"

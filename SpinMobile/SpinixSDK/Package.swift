@@ -2,8 +2,8 @@
 
 import PackageDescription
 
-// Swift standard library only (no Foundation or Apple frameworks), so it builds for
-// iOS, macOS, Linux and Android.
+// Swift standard library only (no Foundation or Apple frameworks; trigonometry from the
+// platform C library), so it builds for iOS, macOS, Linux and Android.
 let package = Package(
     name: "SpinixSDK",
     products: [

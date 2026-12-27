@@ -135,7 +135,7 @@ struct ContentView: View {
     }
 }
 
-private struct ValueCard: View {
+struct ValueCard: View {
     let title: String
     let symbol: String
     let value: String
@@ -209,4 +209,5 @@ extension View {
     ContentView()
         .environment(SpinTXConnection())
         .environment(StravaClient())
+        .environment(RideStore())
 }
