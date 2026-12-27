@@ -2,206 +2,21 @@
 //  ContentView.swift
 //  Spinix
 //
-//  Created by Cristian Baluta on 22.02.2026.
-//
 
 import SwiftUI
 
 struct ContentView: View {
-    @Environment(SpinTXConnection.self) private var spintx
-
-    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 12) {
-                    StatusBadge(state: spintx.state)
-                    speedCard
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ValueCard(title: "Cadence", symbol: "arrow.triangle.2.circlepath",
-                                  value: format(spintx.values.cadenceRpm), unit: "rpm")
-                        ValueCard(title: "GPS speed", symbol: "location.fill",
-                                  value: format(spintx.values.gpsSpeedKmh, decimals: 1), unit: "km/h")
-                        ValueCard(title: "Altitude", symbol: "mountain.2.fill",
-                                  value: format(spintx.values.altitudeM, decimals: 0), unit: "m")
-                        ValueCard(title: "Temperature", symbol: "thermometer.medium",
-                                  value: format(spintx.values.temperatureC, decimals: 1), unit: "°C")
-                        ValueCard(title: "Humidity", symbol: "humidity.fill",
-                                  value: format(spintx.values.humidityPct), unit: "%")
-                        ValueCard(title: "Pressure", symbol: "gauge.with.dots.needle.33percent",
-                                  value: format(spintx.values.pressureHpa, decimals: 1), unit: "hPa")
-                    }
-                    positionCard
-                    rawLineCard
-                }
-                .padding()
+        TabView {
+            DashboardView()
+                .tabItem { Label("Dashboard", systemImage: "gauge.with.needle") }
+            NavigationStack {
+                RidesView()
             }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("SpinTX")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink {
-                        RidesView()
-                    } label: {
-                        Label("Rides", systemImage: "map")
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        SettingsView()
-                    } label: {
-                        Label("Settings", systemImage: "gearshape")
-                    }
-                }
-            }
+            .tabItem { Label("Rides", systemImage: "map") }
+            AppSettingsView()
+                .tabItem { Label("Settings", systemImage: "gearshape") }
         }
-    }
-
-    private var speedCard: some View {
-        VStack(spacing: 4) {
-            Text("Speed")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(format(spintx.values.wheelSpeedKmh, decimals: 1))
-                    .font(.system(size: 72, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                Text("km/h")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 20)
-        .card()
-    }
-
-    private var positionCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("Position", systemImage: "mappin.and.ellipse")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            if let lat = spintx.values.latitudeDeg, let lon = spintx.values.longitudeDeg {
-                Text(String(format: "%.5f, %.5f", lat, lon))
-                    .font(.title3.weight(.semibold))
-                    .monospacedDigit()
-                    .textSelection(.enabled)
-            } else {
-                Text("No GPS fix")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-            HStack {
-                Image(systemName: "clock")
-                if let unixTime = spintx.values.unixTime {
-                    Text(Date(timeIntervalSince1970: TimeInterval(unixTime)),
-                         format: .dateTime.hour().minute().second())
-                        .monospacedDigit()
-                } else {
-                    Text("No time yet")
-                }
-            }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .card()
-    }
-
-    private var rawLineCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("Raw line", systemImage: "text.alignleft")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(spintx.rawLine.isEmpty ? "Waiting for data…" : spintx.rawLine)
-                .font(.system(.footnote, design: .monospaced))
-                .foregroundStyle(spintx.rawLine.isEmpty ? .secondary : .primary)
-                .textSelection(.enabled)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .card()
-    }
-
-    private func format(_ value: Double?, decimals: Int) -> String {
-        value.map { String(format: "%.\(decimals)f", $0) } ?? "—"
-    }
-
-    private func format(_ value: Int?) -> String {
-        value.map(String.init) ?? "—"
-    }
-}
-
-struct ValueCard: View {
-    let title: String
-    let symbol: String
-    let value: String
-    let unit: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(title, systemImage: symbol)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value)
-                    .font(.title2.weight(.semibold))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                Text(unit)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .card()
-    }
-}
-
-private struct StatusBadge: View {
-    let state: SpinTXConnection.State
-
-    var body: some View {
-        HStack(spacing: 8) {
-            if state == .scanning || state == .connecting {
-                ProgressView().controlSize(.small)
-            } else {
-                Circle().fill(color).frame(width: 8, height: 8)
-            }
-            Text(text)
-                .font(.subheadline.weight(.medium))
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(color.opacity(0.15), in: Capsule())
-    }
-
-    private var text: String {
-        switch state {
-        case .bluetoothOff: "Bluetooth is off"
-        case .unauthorized: "Allow Bluetooth in Settings"
-        case .scanning: "Looking for SpinTX…"
-        case .connecting: "Connecting…"
-        case .connected: "Connected"
-        }
-    }
-
-    private var color: Color {
-        switch state {
-        case .connected: .green
-        case .scanning, .connecting: .orange
-        case .bluetoothOff, .unauthorized: .red
-        }
-    }
-}
-
-extension View {
-    func card() -> some View {
-        background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
     }
 }
 

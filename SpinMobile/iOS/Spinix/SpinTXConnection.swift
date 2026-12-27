@@ -29,6 +29,8 @@ final class SpinTXConnection: NSObject {
     }
 
     private(set) var state = State.bluetoothOff
+    /// Name of the SpinTX in use (e.g. "spn-t"); nil while none is.
+    private(set) var deviceName: String?
     private(set) var values = BikeValues()
     /// Last line received, without the trailing newline.
     private(set) var rawLine = ""
@@ -101,12 +103,14 @@ final class SpinTXConnection: NSObject {
 
     private func connect(_ peripheral: CBPeripheral) {
         self.peripheral = peripheral
+        deviceName = peripheral.name
         state = .connecting
         central.connect(peripheral)
     }
 
     private func resetSession() {
         peripheral = nil
+        deviceName = nil
         characteristic = nil
         receiver.reset()
         values = BikeValues()
@@ -159,9 +163,12 @@ extension SpinTXConnection: CBCentralManagerDelegate {
         guard self.peripheral == nil else { return }
         central.stopScan()
         connect(peripheral)
+        // The name is in the scan response; peripheral.name may still be nil here.
+        deviceName = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? deviceName
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        deviceName = peripheral.name ?? deviceName
         peripheral.delegate = self
         peripheral.discoverServices([Self.serviceUUID])
     }

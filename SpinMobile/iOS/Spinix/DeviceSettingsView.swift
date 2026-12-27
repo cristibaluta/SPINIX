@@ -1,21 +1,16 @@
 //
-//  SettingsView.swift
+//  DeviceSettingsView.swift
 //  Spinix
 //
 
-import AuthenticationServices
 import SpinixSDK
 import SwiftUI
 
-struct SettingsView: View {
+/// Settings stored on the connected SpinTX, read and written over Bluetooth.
+struct DeviceSettingsView: View {
     @Environment(SpinTXConnection.self) private var spintx
-    @Environment(StravaClient.self) private var strava
-    @Environment(RideStore.self) private var rides
-    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     /// What the user typed; starts as the value read from SpinTX. Not persisted.
     @State private var newCircumferenceMm: Int?
-    @State private var stravaBusy = false
-    @State private var stravaError: String?
 
     private var range: ClosedRange<Int> { Wheel.circumferenceRangeMm }
 
@@ -76,56 +71,10 @@ struct SettingsView: View {
                 }
                 .disabled(!spintx.isConnected)
             }
-
-            stravaSection
         }
-        .navigationTitle("Settings")
+        .navigationTitle(spintx.deviceName ?? "SpinTX")
         .onChange(of: spintx.wheelCircumferenceMm, initial: true) { _, mm in
             newCircumferenceMm = mm
-        }
-    }
-
-    private var stravaSection: some View {
-        Section {
-            if !strava.isConfigured {
-                Text("Add the client ID and secret to StravaSecrets.plist and rebuild the app.")
-                    .foregroundStyle(.secondary)
-            } else if strava.isConnected {
-                LabeledContent("Connected as", value: strava.athleteName ?? "Strava athlete")
-                Toggle("Send finished rides automatically", isOn: Bindable(rides).autoUpload)
-                Button("Disconnect", role: .destructive) {
-                    stravaBusy = true
-                    Task {
-                        await strava.disconnect()
-                        stravaBusy = false
-                    }
-                }
-                .disabled(stravaBusy)
-            } else {
-                Button("Connect Strava") {
-                    stravaError = nil
-                    stravaBusy = true
-                    Task {
-                        do {
-                            try await strava.connect(using: webAuthenticationSession)
-                        } catch ASWebAuthenticationSessionError.canceledLogin {
-                            // User closed the login page.
-                        } catch {
-                            stravaError = error.localizedDescription
-                        }
-                        stravaBusy = false
-                    }
-                }
-                .disabled(stravaBusy)
-            }
-        } header: {
-            Text("Strava")
-        } footer: {
-            if let stravaError {
-                Text(stravaError).foregroundStyle(.red)
-            } else {
-                Text("Rides are sent from the Rides screen. Automatic sending waits until a ride's day is over and it was downloaded again on a later day, so the ride is complete. Only upload permission is requested.")
-            }
         }
     }
 
@@ -139,9 +88,7 @@ struct SettingsView: View {
 
 #Preview {
     NavigationStack {
-        SettingsView()
+        DeviceSettingsView()
     }
     .environment(SpinTXConnection())
-    .environment(StravaClient())
-    .environment(RideStore())
 }
