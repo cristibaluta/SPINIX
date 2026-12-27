@@ -10,10 +10,13 @@ get_filename_component(SHARED_DIR "${CORE_DIR}/../../shared" ABSOLUTE)
 
 set(CORE_SRCS
     ${SHARED_DIR}/spinix_broadcast.c
+    ${CORE_DIR}/ancs.c
     ${CORE_DIR}/app.c
     ${CORE_DIR}/hal_err.c
+    ${CORE_DIR}/text.c
     ${CORE_DIR}/tasks/task_buttons.c
     ${CORE_DIR}/tasks/task_display.c
+    ${CORE_DIR}/tasks/task_phone.c
     ${CORE_DIR}/tasks/task_receiver.c
 )
 

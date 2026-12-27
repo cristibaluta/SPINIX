@@ -23,6 +23,7 @@ struct ContentView: View {
 #Preview {
     ContentView()
         .environment(SpinTXConnection())
+        .environment(SpinRXConnection())
         .environment(StravaClient())
         .environment(RideStore())
 }

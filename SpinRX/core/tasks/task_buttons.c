@@ -12,7 +12,8 @@ APP_LOG_MODULE(buttons);
 #define DEBOUNCE_MS   40
 #define LONG_PRESS_MS 2000
 
-// Short press: next layout. Long press (held 2 s): unbind from SpinTX and search again.
+// Short press: hide the phone notification, or next layout. Long press (held 2 s):
+// unbind from SpinTX and search again.
 void task_buttons(void *params) {
     (void)params;
     int err = hal_gpio_input_init(HAL_PIN_BUTTON);
@@ -33,7 +34,7 @@ void task_buttons(void *params) {
             }
         } else {
             if (held_ms >= DEBOUNCE_MS && !long_done) {
-                display_next_layout();
+                display_button_pressed();
             }
             held_ms = 0;
             long_done = false;

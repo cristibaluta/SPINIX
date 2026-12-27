@@ -2,7 +2,6 @@
 
 #include <string.h>
 
-#include "hal_ble_scan.h"
 #include "hal_kv.h"
 #include "hal_log.h"
 #include "hal_os.h"
@@ -59,7 +58,7 @@ void receiver_init(void) {
 }
 
 // BLE stack context: keep it short
-static void on_adv(const hal_ble_addr_t *addr, int8_t rssi, const uint8_t *ad, size_t len) {
+void receiver_on_adv(const hal_ble_addr_t *addr, int8_t rssi, const uint8_t *ad, size_t len) {
     packet_t p = {.addr = *addr, .rssi = rssi};
     if (spinix_broadcast_decode(ad, len, &p.values)) {
         hal_queue_send(&s_packets, &p, 0);  // dropped if full: the next one comes in 1 s
@@ -102,12 +101,6 @@ static void handle(const packet_t *p) {
 
 void task_receiver(void *params) {
     (void)params;
-    int err = hal_ble_scan_start(on_adv);
-    if (err != HAL_OK) {
-        APP_LOGE("BLE not started: %s", hal_err_str(err));
-        hal_task_exit();
-        return;
-    }
     packet_t p;
     while (1) {
         if (hal_queue_receive(&s_packets, &p, HAL_WAIT_FOREVER) == HAL_OK) {

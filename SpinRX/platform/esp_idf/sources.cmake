@@ -5,7 +5,7 @@ set(PLATFORM_DIR ${CMAKE_CURRENT_LIST_DIR})
 set(PLATFORM_SRCS
     ${PLATFORM_DIR}/platform.c
     ${PLATFORM_DIR}/board_pins.c
-    ${PLATFORM_DIR}/hal_ble_scan.c
+    ${PLATFORM_DIR}/hal_ble.c
     ${PLATFORM_DIR}/hal_display.c
     ${PLATFORM_DIR}/hal_gpio.c
     ${PLATFORM_DIR}/hal_kv.c

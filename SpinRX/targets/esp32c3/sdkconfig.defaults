@@ -1,14 +1,24 @@
 CONFIG_IDF_TARGET="esp32c3"
 CONFIG_ESPTOOLPY_FLASHSIZE_2MB=y
+# 1.5 MB app (BLE with pairing + LVGL is close to 1 MB)
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
 
-# Bluetooth: NimBLE observer only, passive BLE 5 extended scan for the SpinTX broadcast
+# Bluetooth (NimBLE):
+#  - observer: passive scan for the SpinTX broadcast
+#  - peripheral: one phone connection, passkey pairing, bonds kept in NVS
+#  - GATT client on that link for the iPhone's notifications (ANCS). The GATT client
+#    option depends on the central role, so it is on although SpinRX never connects out.
 CONFIG_BT_ENABLED=y
 CONFIG_BT_NIMBLE_ENABLED=y
 CONFIG_BT_NIMBLE_ROLE_OBSERVER=y
-# CONFIG_BT_NIMBLE_ROLE_CENTRAL is not set
-# CONFIG_BT_NIMBLE_ROLE_PERIPHERAL is not set
-# CONFIG_BT_NIMBLE_ROLE_BROADCASTER is not set
-# CONFIG_BT_NIMBLE_SECURITY_ENABLE is not set
+CONFIG_BT_NIMBLE_ROLE_PERIPHERAL=y
+CONFIG_BT_NIMBLE_ROLE_BROADCASTER=y
+CONFIG_BT_NIMBLE_ROLE_CENTRAL=y
+CONFIG_BT_NIMBLE_GATT_CLIENT=y
+CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1
+CONFIG_BT_NIMBLE_SECURITY_ENABLE=y
+CONFIG_BT_NIMBLE_SM_SC=y
+CONFIG_BT_NIMBLE_NVS_PERSIST=y
 CONFIG_BT_NIMBLE_50_FEATURE_SUPPORT=y
 CONFIG_BT_NIMBLE_EXT_SCAN=y
 # NimBLE only reports extended advertisements (BLE_GAP_EVENT_EXT_DISC) with this on

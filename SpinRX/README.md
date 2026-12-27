@@ -16,8 +16,31 @@ The phone app keeps working: SpinTX still advertises to it separately.
   and descent keep the last value.
 - The broadcast can be read by anyone nearby. It holds no position.
 
+## iPhone notifications
+SpinRX shows the iPhone's notifications (calls, messages, ...) using Apple's
+Notification Center Service (ANCS), built into iOS. SpinRX reads them straight from
+the phone; the SPINIX app only keeps the phone connected, also in the background. The
+phone can be connected to SpinTX and SpinRX at the same time.
+
+- **Set up** (once): SPINIX app → Settings → SpinRX display → Set up SpinRX, with
+  SpinRX close by. SpinRX shows a 6-digit code: type it on the phone, then allow
+  SpinRX to show notifications. The pairing is kept on both sides.
+- **Forget**: Forget SpinRX in the app, and remove `spn-r` under iOS Settings →
+  Bluetooth. If SpinRX loses its pairing (e.g. flash erased), the app asks for the same.
+- A new notification shows for 20 s (a call until it ends), with its category, title
+  and message. A short press hides it. Notifications already on the phone when it
+  connects are not shown.
+- The fonts only have ASCII: accents are dropped (ș → s), emoji are left out.
+- The status bar shows a bell while notifications are coming in.
+- iPhone only (ANCS is Apple's). Android would need its own app-side forwarding.
+
+BLE details: SpinRX advertises as `spn-r`, connectable, with its service
+`25AE1451-05D3-4C5B-8281-93D4E07420CF` and the ANCS solicitation; passkey pairing
+with LE Secure Connections, bonds in NVS. See [hal/hal_ble.h](hal/hal_ble.h).
+
 ## Screens
-Short press on the button switches layout (with a full refresh).
+Short press on the button switches layout (with a full refresh), or hides the
+notification on screen.
 
 | Ride | Sensors |
 |---|---|
@@ -27,15 +50,18 @@ Short press on the button switches layout (with a full refresh).
 | ascent, descent | GPS speed, heart rate |
 
 The display updates at most once per second with a partial refresh, and does a full
-refresh every 100 updates to clear the ghosting.
+refresh every 100 updates to clear the ghosting. The pairing code and notifications
+show over the current layout.
 
 Time zone: `idf.py menuconfig` → SpinRX (default Romania).
 
 ## Layout
 Same architecture as SpinTX, ESP32-C3 only:
-- `core/` portable app (tasks: receiver, display with LVGL, buttons)
-- `hal/` the interfaces core uses (`hal_ble_scan.h`, `hal_display.h`, ...)
-- `platform/esp_idf/` ESP-IDF implementation (NimBLE scan, own SSD1681 driver)
+- `core/` portable app (tasks: receiver, phone, display with LVGL, buttons; `ancs.c`
+  and `text.c` are tested on the computer: see `test/test_phone.c`)
+- `hal/` the interfaces core uses (`hal_ble.h`, `hal_display.h`, ...)
+- `platform/esp_idf/` ESP-IDF implementation (NimBLE scan + peripheral + ANCS client,
+  own SSD1681 driver)
 - `targets/esp32c3/` the ESP-IDF project
 
 ## Build and flash
@@ -44,4 +70,10 @@ source ~/.espressif/tools/activate_idf_v6.0.sh
 cd targets/esp32c3
 idf.py build
 idf.py flash monitor
+```
+
+Host test:
+```
+cd test
+cc -std=c11 -Wall -Wextra -Wconversion -I../core test_phone.c ../core/ancs.c ../core/text.c -o /tmp/t_phone && /tmp/t_phone
 ```

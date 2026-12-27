@@ -4,5 +4,6 @@
 void display_init(void);
 void task_display(void *params);
 
-// Switches to the next layout (from the button task).
-void display_next_layout(void);
+// Short button press (from the button task): hides the phone notification if one is
+// shown, otherwise switches to the next layout.
+void display_button_pressed(void);

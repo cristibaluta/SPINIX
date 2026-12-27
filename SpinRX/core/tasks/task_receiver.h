@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "hal_ble.h"
 #include "spinix_broadcast.h"
 
 // Listens to the SpinTX broadcast. Binds to one SpinTX: the first one heard close by
@@ -26,6 +27,8 @@ typedef struct {
 // Once, before the tasks start: loads the binding.
 void receiver_init(void);
 void task_receiver(void *params);
+// hal_ble on_adv callback (BLE stack context).
+void receiver_on_adv(const hal_ble_addr_t *addr, int8_t rssi, const uint8_t *ad, size_t len);
 
 rx_state_t receiver_state(void);
 // Forgets the SpinTX and binds to the next one heard close by.

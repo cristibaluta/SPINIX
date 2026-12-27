@@ -10,6 +10,7 @@ import SwiftUI
 @main
 struct SpinixApp: App {
     @State private var spintx = SpinTXConnection()
+    @State private var spinrx = SpinRXConnection()
     @State private var strava = StravaClient()
     @State private var rides = RideStore()
 
@@ -17,6 +18,7 @@ struct SpinixApp: App {
         WindowGroup {
             ContentView()
                 .environment(spintx)
+                .environment(spinrx)
                 .environment(strava)
                 .environment(rides)
                 .onChange(of: spintx.trackDownload) { _, download in
