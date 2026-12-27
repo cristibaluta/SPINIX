@@ -1,6 +1,6 @@
 # Plan: Portable core + HAL for ESP32-C3 and nRF52840 (Seeed XIAO nRF52840)
 
-Status: Phase 0 steps 1, 1b, 2 done; Phase 1 steps 4-6 done; Phase 3 steps 14-15 built (not run on hardware). Next: step 7 (NMEA split). Tick steps as they complete.
+Status: Phase 0 steps 1, 1b, 2 done; Phase 1 done (steps 4-10; step 3 baseline deferred, no ESP board); Phase 3 steps 14-15 built (not run on hardware). Next: Phase 3 step 16 on the XIAO (only board available), or Phase 2 (BLE). Tick steps as they complete.
 Background on Zephyr / nRF Connect SDK: [docs/zephyr-vs-ios.md](docs/zephyr-vs-ios.md).
 
 ## Order (updated)
@@ -108,10 +108,18 @@ Pin numbers: ESP in `platform/esp_idf/board_pins.c`; Zephyr in devicetree aliase
 - [x] 6. Replace SDK calls with HAL in `core/`: `data.c`, `settings.c` (RAM cache + `hal_kv`), `sensors/hall.c`, `sensors/ld2410c.c`, `tasks/task_buttons.c`, `tasks/task_speed_cadence.c`, `tasks/task_rgb_led.c`, `tasks/task_storage.c`.
   - Done; all are in `CORE_PORTABLE_SRCS` and also compile in the nRF build. Removed dead code that couldn't be ported: `configure_buttons()` / `button_task()` (3 buttons on clashing pins), `configure_led()` (drove the WS2812 pin as a GPIO). `M_PI` (not standard C) replaced by a constant.
   - Behavior changes: settings are one versioned blob under key `settings`; a wheel diameter saved by the old firmware (u32 key `wheel_diam`) is ignored once and the default is used. Log tags are now lowercase module names (`hall`, `settings`, ...).
-- [ ] 7. Split `nmea_parser`: pure decoder (bytes in -> `gps_fix_t` out); UART read loop moves to `task_gps` via `hal_uart`; drop `esp_event`.
-- [ ] 8. (parallel with 5-7) Turn `platform/esp_idf/sensors/aht20.c` + the DPS310 code from `core/tasks/task_gps.c` into `platform/esp_idf/sensors_*.c` behind `sensors.h`; baro moves from `task_gps` to `task_weather` (rename to environment).
-- [ ] 9. (after 5-8) `targets/esp32c3/main/main.c` becomes `app_main` calling `platform_init()` then `app_start()` (core: `settings_init` + create tasks with `hal_task_start`); remaining `pins.h` users move to `board_pins.c`. (`storage.c` -> `hal_fs` already done in step 5; `main.c` already calls `platform_init()`.)
-- [ ] 10. Update `core/sources.cmake` / `platform/esp_idf/sources.cmake` for new files; keep `idf_component.yml` deps. (Kept up to date in steps 5-6.)
+- [x] 7. Split `nmea_parser`: pure decoder (bytes in -> `gps_fix_t` out); UART read loop moves to `task_gps` via `hal_uart`; drop `esp_event`.
+  - Done: `core/sensors/nmea.c/.h` (new, ~150 lines, replaces the Espressif example `nmea_parser.c/.h`): `nmea_decoder_feed(dec, byte, &fix)` returns `NMEA_FIX` once GGA + RMC of a fix are in; checks the `*HH` checksum; accepts any talker (`GP`, `GN`, ...); no heap, no task, no event loop. GSA/GSV are ignored (the old code parsed them but nothing used them). Checked on the host with the reference GGA/RMC sentences.
+  - `task_gps`: `hal_uart_open(HAL_UART_GPS, 9600)` + read loop. Warns `no NMEA data for 5 s: GPS missing or not wired` (once per outage) and logs `GPS detected` when data arrives.
+  - Behavior changes: altitude is now GGA altitude above mean sea level (old code added the geoid separation, i.e. height above the ellipsoid). ESP GPS UART is receive-only: the old `nmea_parser` never routed TX; the HAL port briefly did, onto GPIO 21 = UART0 console TX, which is now reverted.
+- [x] 8. (parallel with 5-7) Turn `platform/esp_idf/sensors/aht20.c` + the DPS310 code from `core/tasks/task_gps.c` into `platform/esp_idf/sensors_*.c` behind `sensors.h`; baro moves from `task_gps` to `task_weather` (rename to environment).
+  - Done as one file, `platform/esp_idf/sensors.c` (AHT20 @0x38 + DPS310 @0x76 via esp-idf-lib). `sensors_init()` probes both and warns per missing sensor; reads return `HAL_ERR_NODEV` for absent ones. `platform/esp_idf/sensors/` removed. Kept the name `task_weather`.
+  - Behavior changes: pressure was pascals logged as "hPa"; `sensors_baro_read` now returns hPa (same as the Zephyr port). `task_weather` reads temperature, humidity and pressure every 1 s (temperature was every 500 ms, pressure every 1 s in `task_gps`) and exits if neither sensor is present.
+- [x] 9. (after 5-8) `targets/esp32c3/main/main.c` becomes `app_main` calling `platform_init()` then `app_start()` (core: `settings_init` + create tasks with `hal_task_start`); remaining `pins.h` users move to `board_pins.c`. (`storage.c` -> `hal_fs` already done in step 5; `main.c` already calls `platform_init()`.)
+  - Done: `core/app.c/.h` (`data_init`, `settings_init`, 7 static tasks via `HAL_TASK_DEFINE` + `hal_task_start`, same stacks/priorities as before). `main.c` is `platform_init(); app_start();`; the commented-out I2C scan stub and the unused `*_TAG` macros in task headers are gone.
+  - `pins.h` stays as the ESP board's raw pin list, included only inside `platform/esp_idf/` (`board_pins.c`, `hal_led.c`, `hal_fs.c`, `sensors.c`). Nothing in `core/` uses it.
+- [x] 10. Update `core/sources.cmake` / `platform/esp_idf/sources.cmake` for new files; keep `idf_component.yml` deps. (Kept up to date in steps 5-6.)
+  - `CORE_PORTABLE_SRCS` now has every core file except `app.c` (starts `task_ble`) and `task_ble.c` (rc_ble), which stay in `CORE_SRCS` until Phase 2. The nRF build compiles `nmea.c`, `task_gps.c` and `task_weather.c` with no warnings.
 
 ### Phase 2: BLE split (depends on Phase 1)
 - [ ] 11. `core/ble_protocol.c`: command parsing (from `on_ble_command`) + chunking (from `send_gps_data`) using real `bike_data` snapshot / track CSV; chunk size from `max_payload()` (negotiated MTU), not a fixed 253 B.
@@ -146,5 +154,5 @@ Pin numbers: ESP in `platform/esp_idf/board_pins.c`; Zephyr in devicetree aliase
 
 ## Open questions
 1. `rc_ble`: keep external + patch (recommended if shared with other projects) vs copy into `platform/esp_idf/`.
-2. Move baro into `task_weather` (recommended) vs keep in `task_gps` behind `sensors.h`.
+2. ~~Baro in `task_weather` vs `task_gps`~~ Decided: `task_weather` (step 8).
 3. ~~nRF dev hardware~~ Decided: XIAO nRF52840 directly, flashed over USB (UF2). An SWD probe can be added later for debugging.

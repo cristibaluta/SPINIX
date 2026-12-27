@@ -21,7 +21,7 @@ typedef struct {
 
 typedef struct {
     int port;
-    int tx_gpio;
+    int tx_gpio;  // -1 = not routed
     int rx_gpio;
 } board_uart_t;
 

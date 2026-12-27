@@ -11,10 +11,9 @@ set(PLATFORM_SRCS
     ${PLATFORM_DIR}/hal_kv.c
     ${PLATFORM_DIR}/hal_fs.c
     ${PLATFORM_DIR}/hal_led.c
-    ${PLATFORM_DIR}/sensors/aht20.c
+    ${PLATFORM_DIR}/sensors.c
 )
 
 set(PLATFORM_INCLUDE_DIRS
     ${PLATFORM_DIR}
-    ${PLATFORM_DIR}/sensors
 )

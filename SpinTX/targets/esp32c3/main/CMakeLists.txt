@@ -23,5 +23,6 @@ idf_component_register(
         joltwallet__littlefs
         esp_adc
         aht
+        dps310
         rc_ble
 )

@@ -12,5 +12,6 @@ const board_gpio_t board_gpios[HAL_PIN_COUNT] = {
 };
 
 const board_uart_t board_uarts[HAL_UART_COUNT] = {
-    [HAL_UART_GPS] = {.port = 1, .tx_gpio = PIN_GPS_TX, .rx_gpio = PIN_GPS_RX},
+    // Receive-only: GPIO 21 (PIN_GPS_TX) is also the UART0 console TX, so leave TX unrouted.
+    [HAL_UART_GPS] = {.port = 1, .tx_gpio = -1, .rx_gpio = PIN_GPS_RX},
 };

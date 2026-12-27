@@ -1,25 +1,49 @@
 #include "task_weather.h"
-#include "aht20.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#include "esp_log.h"
-#include "pins.h"
-#include "data.h"
 
+#include "data.h"
+#include "hal_log.h"
+#include "hal_os.h"
+#include "sensors.h"
+
+APP_LOG_MODULE(weather);
+
+#define PERIOD_MS 1000
+
+// Owns the environment sensors: temperature, humidity and pressure.
 void task_weather(void *params) {
-    printf("------- init weather task\n");
-    bool success = configure_aht();
-    if (!success) {
-        vTaskDelete(NULL);
+    APP_LOGI("------- init weather task");
+
+    uint32_t present = sensors_init();
+    if (present == 0) {
+        APP_LOGW("no environment sensors, task exiting");
+        hal_task_exit();
         return;
     }
 
     while (1) {
-        aht_data_t data = read_aht();
-        if (data.valid) {
-            data_set_temperature(data.temperature, data.humidity);
+        float temp_c, humidity_pct, pressure_hpa;
+        int err;
+
+        if (present & SENSOR_ENV) {
+            err = sensors_env_read(&temp_c, &humidity_pct);
+            if (err == HAL_OK) {
+                APP_LOGI("temperature %.1f C, humidity %.1f %%", (double)temp_c, (double)humidity_pct);
+                data_set_temperature(temp_c, humidity_pct);
+            } else {
+                APP_LOGE("temperature/humidity read failed: %s", hal_err_str(err));
+            }
         }
 
-        vTaskDelay(pdMS_TO_TICKS(500));
+        if (present & SENSOR_BARO) {
+            err = sensors_baro_read(&pressure_hpa);
+            if (err == HAL_OK) {
+                APP_LOGI("pressure %.2f hPa", (double)pressure_hpa);
+                data_set_barometer(pressure_hpa);
+            } else {
+                APP_LOGE("pressure read failed: %s", hal_err_str(err));
+            }
+        }
+
+        hal_sleep_ms(PERIOD_MS);
     }
 }
