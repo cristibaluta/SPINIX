@@ -36,6 +36,7 @@ typedef enum {
     LED_COLOR_GREEN,
     LED_COLOR_BLUE,
     LED_COLOR_ORANGE,
+    LED_COLOR_PURPLE,
 } led_color_t;
 
 extern volatile led_color_t g_led_color;

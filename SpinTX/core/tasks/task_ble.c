@@ -11,6 +11,7 @@
 #include "hal_log.h"
 #include "hal_os.h"
 #include "spinix_broadcast.h"
+#include "task_rgb_led.h"
 #include "task_storage.h"
 #include "track_line.h"
 
@@ -57,6 +58,7 @@ static void on_conn(hal_ble_conn_t conn, bool connected) {
     } else if (conn == s_conn) {
         s_connected = false;
     }
+    rgb_led_phone_connected(s_connected);
 }
 
 // Sends the current values as one track line. The first line after the phone

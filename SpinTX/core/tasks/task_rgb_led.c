@@ -15,8 +15,14 @@ APP_LOG_MODULE(rgb_led);
 #define BLINK_ON_MS      300
 #define BLINK_OFF_MS     300
 #define BLINK_PAUSE_MS   700  // after the blinks, before the steady colour
+#define POLL_MS          100
 
 volatile led_color_t g_led_color = LED_COLOR_NONE;
+static volatile bool s_phone_connected;
+
+void rgb_led_phone_connected(bool connected) {
+    s_phone_connected = connected;
+}
 
 static void set_color(led_color_t color) {
     switch (color) {
@@ -31,6 +37,9 @@ static void set_color(led_color_t color) {
             break;
         case LED_COLOR_ORANGE:
             hal_led_set_rgb(255, 128, 0);  // red + green on the XIAO's on/off LEDs
+            break;
+        case LED_COLOR_PURPLE:
+            hal_led_set_rgb(128, 0, 255);  // red + blue on the XIAO's on/off LEDs
             break;
         case LED_COLOR_NONE:
             hal_led_set_rgb(0, 0, 0);
@@ -76,11 +85,24 @@ void task_rgb_led(void *params) {
     set_color(current_color);
     if (g_led_color == LED_COLOR_NONE) g_led_color = current_color;  // unless set over BLE meanwhile
 
+    // Purple while a phone is connected; the phone can still change it (set LED command).
+    // When it leaves, the colour from before it connected comes back.
+    bool phone = false;
+    led_color_t before_phone = LED_COLOR_NONE;
     while (1) {
+        if (s_phone_connected != phone) {
+            phone = s_phone_connected;
+            if (phone) {
+                before_phone = g_led_color;
+                g_led_color = LED_COLOR_PURPLE;
+            } else {
+                g_led_color = before_phone;
+            }
+        }
         if (g_led_color != current_color) {
             current_color = g_led_color;
             set_color(current_color);
         }
-        hal_sleep_ms(500);
+        hal_sleep_ms(POLL_MS);
     }
 }
