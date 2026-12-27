@@ -12,6 +12,7 @@ set(CORE_SRCS
     ${CORE_DIR}/ble_protocol.c
     ${CORE_DIR}/hal_err.c
     ${CORE_DIR}/data.c
+    ${CORE_DIR}/sensor_status.c
     ${CORE_DIR}/sensors/hall.c
     ${CORE_DIR}/sensors/ld2410c.c
     ${CORE_DIR}/sensors/nmea.c

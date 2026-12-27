@@ -3,6 +3,7 @@
 #include "data.h"
 #include "hal_log.h"
 #include "hal_os.h"
+#include "sensor_status.h"
 #include "sensors.h"
 
 APP_LOG_MODULE(weather);
@@ -14,6 +15,8 @@ void task_weather(void *params) {
     APP_LOGI("------- init weather task");
 
     uint32_t present = sensors_init();
+    sensor_status_report(SENSOR_STATUS_ENV, present & SENSOR_ENV);
+    sensor_status_report(SENSOR_STATUS_BARO, present & SENSOR_BARO);
     if (present == 0) {
         APP_LOGW("no environment sensors, task exiting");
         hal_task_exit();

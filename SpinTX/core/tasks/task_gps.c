@@ -5,6 +5,7 @@
 #include "hal_os.h"
 #include "hal_uart.h"
 #include "nmea.h"
+#include "sensor_status.h"
 
 APP_LOG_MODULE(gps);
 
@@ -18,6 +19,7 @@ void task_gps(void *params) {
     int err = hal_uart_open(HAL_UART_GPS, GPS_BAUD);
     if (err != HAL_OK) {
         APP_LOGW("GPS serial port unavailable (%s), task exiting", hal_err_str(err));
+        sensor_status_report(SENSOR_STATUS_GPS, false);
         hal_task_exit();
         return;
     }
@@ -27,6 +29,7 @@ void task_gps(void *params) {
 
     int64_t last_line_us = hal_now_us();
     bool receiving = false;
+    bool reported = false;  // startup result: first NMEA line or first outage
     uint8_t buf[64];
 
     while (1) {
@@ -45,6 +48,8 @@ void task_gps(void *params) {
             if (!receiving) {
                 receiving = true;
                 APP_LOGI("GPS detected");
+                if (!reported) sensor_status_report(SENSOR_STATUS_GPS, true);
+                reported = true;
             }
             if (r != NMEA_FIX) continue;
 
@@ -69,6 +74,8 @@ void task_gps(void *params) {
         if (last_line_us != 0 && (hal_now_us() - last_line_us) > (int64_t)NO_DATA_WARN_MS * 1000) {
             APP_LOGW("no NMEA data for %d s: GPS missing or not wired", NO_DATA_WARN_MS / 1000);
             data_clear_gps();  // the time keeps running on the system clock
+            if (!reported) sensor_status_report(SENSOR_STATUS_GPS, false);
+            reported = true;
             receiving = false;
             last_line_us = 0;
         }

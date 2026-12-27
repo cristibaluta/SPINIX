@@ -154,6 +154,7 @@ Decided: no rc_ble. The ESP port talks to ESP-IDF's NimBLE directly (`platform/e
   - BLE: `hal_ble_indicate` replaced by `hal_ble_send` + `hal_ble_subscribed`. iOS CoreBluetooth `setNotifyValue(true)` enables notifications, not indications, so both ports now send the way the phone subscribed. NimBLE: notifications retry on mbuf exhaustion (10 ms, up to 3 s) to pace long transfers; Zephyr: `bt_gatt_notify` waits for an ATT buffer when called from a thread.
   - `task_ble`: while the phone is subscribed, one live track line per second (own encoder, first line full). `GET_GPS` now sends `BEGIN\n`, the file's lines, `END\n`; live lines pause during the transfer.
   - Host-tested: encoder (skipping, `-`, negatives, rounding, overflow), Unix time, chunking with BEGIN/END.
+- [x] 20. Startup sensor check on the status LED (`core/sensor_status.c`): temperature/humidity, pressure and GPS report found/failed (GPS: first NMEA line, or failed after 5 s without data; no result within 8 s counts as failed). The LED blinks red once per failed sensor, then stays green (all found), orange (some failed; red + green on the XIAO) or red (all failed). `SET_RED/GREEN/BLUE` over BLE still override it.
 
 ## Relevant files
 - ESP target: `targets/esp32c3/CMakeLists.txt`, `targets/esp32c3/main/CMakeLists.txt`, `targets/esp32c3/main/main.c`
