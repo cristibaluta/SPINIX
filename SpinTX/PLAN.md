@@ -116,9 +116,10 @@ Pin numbers: ESP in `platform/esp_idf/board_pins.c`; Zephyr in devicetree aliase
 - [ ] 13. `platform/esp_idf/ble_transport_nimble.c` wrapping `rc_ble`. Small `rc_ble` changes (external repo): add raw `rc_ble_indicate(conn,buf,len)`; pass length in command cb; drop hardcoded demo data.
 
 ### Phase 3: nRF52840 bring-up (later)
-- [ ] 14. Install nRF Connect SDK + toolchain via nRF Connect for VS Code; confirm the XIAO board target name for that NCS version.
+- [x] 14. Install nRF Connect SDK + toolchain via nRF Connect for VS Code; confirm the XIAO board target name for that NCS version.
+  - NCS v3.4.3 in `~/ncs`, toolchain in `/opt/nordic/ncs/toolchains`. Targets: `xiao_ble/nrf52840`, `xiao_ble/nrf52840/sense`.
 - [ ] 15. Create `targets/nrf52840/` (CMakeLists.txt, prj.conf, overlay with aliases for logical pins, I2C sensors, GPS UART). First build with only `hal_os` + `hal_log`: boot, log, blink.
-  - Written (not built yet): `targets/nrf52840/` (CMakeLists builds `CORE_PORTABLE_SRCS` only, `prj.conf`, `boards/xiao_ble.overlay` with AHT20 @0x38 + DPS310 @0x76 on `xiao_i2c`, aliases `env-sensor`/`baro-sensor`), `platform/zephyr/{platform.c, hal_led.c, sensors.c, sources.cmake}`. Bring-up `main.c`: probe sensors (warn if missing), blink green, log readings.
+  - Builds with no warnings (FLASH 73 KB, RAM 18 KB); not yet run on hardware. Manual build steps in README. Files: `targets/nrf52840/` (CMakeLists builds `CORE_PORTABLE_SRCS` only, `prj.conf`, `boards/xiao_ble.overlay` with AHT20 @0x38 + DPS310 @0x76 on `xiao_i2c`, aliases `env-sensor`/`baro-sensor`), `platform/zephyr/{platform.c, hal_led.c, sensors.c, sources.cmake}`. Bring-up `main.c`: probe sensors (warn if missing), blink green, log readings.
 - [ ] 16. Add `hal_gpio`, `hal_uart`, `sensors.h` (check in-tree drivers for AHT20 / DPS310 in that NCS version), `hal_kv` (settings), `hal_fs` (LittleFS on QSPI flash).
 - [ ] 17. `ble_transport` with Zephyr GATT: same 128-bit UUIDs; raise ATT MTU (`CONFIG_BT_L2CAP_TX_MTU`, `CONFIG_BT_BUF_ACL_RX_SIZE`); `CONFIG_CBPRINTF_FP_SUPPORT` for float logs.
 - [ ] 18. Flash over SWD; compare against the Phase 0 baseline.

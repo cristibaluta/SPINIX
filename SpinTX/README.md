@@ -11,3 +11,14 @@
 - idf.py build flash monitor (all at once or 3 separated commands)
 
 Target (esp32c3) and BLE NimBLE come from `sdkconfig.defaults`; components are fetched from `main/idf_component.yml` on the first build. `sdkconfig` is generated and not tracked. After changing options in `idf.py menuconfig`, run `idf.py save-defconfig` and commit `sdkconfig.defaults`.
+
+## Getting started (nRF52840, Seeed XIAO nRF52840)
+- install nRF Connect SDK v3.4.3 + its toolchain into `~/ncs` (from nRF Connect for VS Code, or `nrfutil install sdk-manager` then `nrfutil sdk-manager install v3.4.3`)
+- nrfutil sdk-manager toolchain launch --ncs-version v3.4.3 --shell (opens a shell with west, cmake and the compiler on PATH)
+- export ZEPHYR_BASE=~/ncs/zephyr (the app lives outside the SDK folder, so west needs to be told where Zephyr is)
+- cd targets/nrf52840
+- west build -b xiao_ble/nrf52840 (add `-p` for a clean rebuild; use `xiao_ble/nrf52840/sense` for the Sense board)
+- flash: double-tap reset on the board, it mounts as a USB drive; copy `build/nrf52840/zephyr/zephyr.uf2` onto it
+- monitor: logs are on the board's USB serial port at 115200 (e.g. `screen /dev/tty.usbmodem* 115200`)
+
+Kconfig options are in `prj.conf`; sensors and other board wiring are in `boards/<board>.overlay`. `build/` is generated and not tracked. To try options, `west build -t menuconfig`, then copy the ones you keep into `prj.conf`.
