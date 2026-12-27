@@ -31,6 +31,7 @@ void task_weather(void *params) {
                 data_set_temperature(temp_c, humidity_pct);
             } else {
                 APP_LOGE("temperature/humidity read failed: %s", hal_err_str(err));
+                data_clear_temperature();
             }
         }
 
@@ -41,6 +42,7 @@ void task_weather(void *params) {
                 data_set_barometer(pressure_hpa);
             } else {
                 APP_LOGE("pressure read failed: %s", hal_err_str(err));
+                data_clear_barometer();
             }
         }
 

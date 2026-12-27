@@ -1,11 +1,10 @@
 #include "task_storage.h"
 
-#include <stdio.h>
-
 #include "data.h"
 #include "hal_fs.h"
 #include "hal_log.h"
 #include "hal_os.h"
+#include "track_line.h"
 
 APP_LOG_MODULE(storage);
 
@@ -31,22 +30,17 @@ void task_storage(void *params) {
     }
     APP_LOGI("recording to %s", TRACK_FILE);
 
+    static track_line_t track;
+    track_line_reset(&track);  // each boot starts with a full line
     unsigned int unsynced = 0;
     while (1) {
         bike_data_t d = data_get_snapshot();
 
-        char line[128];
-        int len = snprintf(line, sizeof(line),
-                           "%.6f,%.6f,%.1f,%.1f,%.1f,%u,%lu\n",
-                           (double)d.lat, (double)d.lon,
-                           (double)d.altitude,
-                           (double)d.gps_speed_kmh,
-                           (double)d.wheel_speed_kmh,
-                           d.cadence,
-                           (unsigned long)d.timestamp);
-
-        if (len > 0 && len < (int)sizeof(line) && hal_fs_write(file, line, len) != len) {
+        char line[TRACK_LINE_MAX];
+        size_t len = track_line_encode(&track, &d, line, sizeof(line));
+        if (len == 0 || hal_fs_write(file, line, len) != (int)len) {
             APP_LOGE("write failed");
+            track_line_reset(&track);
         }
         if (++unsynced >= SYNC_EVERY_LINES) {
             unsynced = 0;

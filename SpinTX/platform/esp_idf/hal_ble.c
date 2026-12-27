@@ -21,6 +21,10 @@ APP_LOG_MODULE(hal_ble);
     BLE_UUID128_INIT(0xcf, 0x20, 0x74, 0xe0, 0xd4, 0x93, 0x81, 0x82, 0x5b, 0x4c, 0xd3, 0x05, n, 0x14, 0xae, 0x25)
 
 #define INDICATE_TIMEOUT_MS 35000  // the stack itself gives up after the 30 s ATT timeout
+// Notifications wait in host mbufs until the controller takes them; when the pool is
+// exhausted (long track transfer) NimBLE returns ENOMEM and the caller retries.
+#define NOTIFY_RETRY_MS 10
+#define NOTIFY_RETRIES 300
 
 static const ble_uuid128_t svc_uuid = SPINTX_UUID(0x41);
 static const ble_uuid128_t chr_uuid = SPINTX_UUID(0x42);
@@ -30,7 +34,8 @@ static hal_ble_conn_cb_t conn_cb;
 static uint16_t val_handle;
 static uint8_t own_addr_type;
 
-// Single connection, so one subscription flag and one indication in flight.
+// Single connection, so one set of subscription flags and one indication in flight.
+static volatile bool notify_enabled;
 static volatile bool indicate_enabled;
 static volatile uint16_t pending_conn = BLE_HS_CONN_HANDLE_NONE;
 static volatile int pending_result;
@@ -44,7 +49,7 @@ static int on_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *
 
     switch (ctxt->op) {
     case BLE_GATT_ACCESS_OP_READ_CHR:
-        return 0;  // empty value: data goes out as indications
+        return 0;  // empty value: data goes out as notifications/indications
     case BLE_GATT_ACCESS_OP_WRITE_CHR: {
         uint16_t len;
         if (ble_hs_mbuf_to_flat(ctxt->om, buf, sizeof(buf), &len) != 0) {
@@ -97,6 +102,7 @@ static int on_gap_event(struct ble_gap_event *event, void *arg) {
         break;
 
     case BLE_GAP_EVENT_DISCONNECT:
+        notify_enabled = false;
         indicate_enabled = false;
         if (pending_conn == event->disconnect.conn.conn_handle) {
             finish_indication(HAL_ERR_NODEV);
@@ -111,6 +117,7 @@ static int on_gap_event(struct ble_gap_event *event, void *arg) {
 
     case BLE_GAP_EVENT_SUBSCRIBE:
         if (event->subscribe.attr_handle == val_handle) {
+            notify_enabled = event->subscribe.cur_notify;
             indicate_enabled = event->subscribe.cur_indicate;
         }
         break;
@@ -208,13 +215,15 @@ int hal_ble_init(const char *device_name, hal_ble_rx_cb_t on_rx, hal_ble_conn_cb
     return HAL_OK;
 }
 
-int hal_ble_indicate(hal_ble_conn_t conn, const uint8_t *data, size_t len) {
-    if (len == 0 || len > hal_ble_max_payload(conn)) return HAL_ERR_INVALID;
-    if (!indicate_enabled) {
-        APP_LOGW("peer has not enabled indications");
-        return HAL_ERR_INVALID;
-    }
+bool hal_ble_subscribed(hal_ble_conn_t conn) {
+    return ble_att_mtu(conn) != 0 && (notify_enabled || indicate_enabled);
+}
 
+static int map_rc(int rc) {
+    return rc == BLE_HS_ENOTCONN ? HAL_ERR_NODEV : HAL_ERR_IO;
+}
+
+static int indicate(hal_ble_conn_t conn, const uint8_t *data, size_t len) {
     struct os_mbuf *om = ble_hs_mbuf_from_flat(data, (uint16_t)len);
     if (om == NULL) return HAL_ERR_NO_SPACE;
 
@@ -223,13 +232,31 @@ int hal_ble_indicate(hal_ble_conn_t conn, const uint8_t *data, size_t len) {
     int rc = ble_gatts_indicate_custom(conn, val_handle, om);  // consumes om
     if (rc != 0) {
         pending_conn = BLE_HS_CONN_HANDLE_NONE;
-        return rc == BLE_HS_ENOTCONN ? HAL_ERR_NODEV : HAL_ERR_IO;
+        return map_rc(rc);
     }
     if (xSemaphoreTake(indicate_done, pdMS_TO_TICKS(INDICATE_TIMEOUT_MS)) != pdTRUE) {
         pending_conn = BLE_HS_CONN_HANDLE_NONE;
         return HAL_ERR_TIMEOUT;
     }
     return pending_result;
+}
+
+static int notify(hal_ble_conn_t conn, const uint8_t *data, size_t len) {
+    for (int tries = 0;; tries++) {
+        struct os_mbuf *om = ble_hs_mbuf_from_flat(data, (uint16_t)len);
+        int rc = om ? ble_gatts_notify_custom(conn, val_handle, om) : BLE_HS_ENOMEM;  // consumes om
+        if (rc == 0) return HAL_OK;
+        if (rc != BLE_HS_ENOMEM) return map_rc(rc);
+        if (tries == NOTIFY_RETRIES) return HAL_ERR_NO_SPACE;
+        vTaskDelay(pdMS_TO_TICKS(NOTIFY_RETRY_MS));
+    }
+}
+
+int hal_ble_send(hal_ble_conn_t conn, const uint8_t *data, size_t len) {
+    if (len == 0 || len > hal_ble_max_payload(conn)) return HAL_ERR_INVALID;
+    if (indicate_enabled) return indicate(conn, data, len);
+    if (notify_enabled) return notify(conn, data, len);
+    return HAL_ERR_INVALID;
 }
 
 size_t hal_ble_max_payload(hal_ble_conn_t conn) {

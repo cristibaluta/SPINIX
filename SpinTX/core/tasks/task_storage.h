@@ -1,8 +1,7 @@
 #pragma once
 
-// Track recording, one CSV line per second:
-// lat,lon,alt,gps_speed_kmh,wheel_speed_kmh,cadence,timestamp
+// Track recording, one line per second in the format of track_line.h.
 // Fixed name for now; one file per ride later.
-#define TRACK_FILE "track.csv"
+#define TRACK_FILE "track.txt"
 
 void task_storage(void *param);

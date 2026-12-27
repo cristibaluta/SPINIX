@@ -28,4 +28,4 @@ XIAO wiring (from `boards/xiao_ble.overlay`; every part is optional):
 - D4 SDA, D5 SCL: AHT20 (0x38) and DPS310 (0x76)
 - D7: GPS TX (9600 baud)
 - Track log: LittleFS on the onboard 2 MB QSPI flash. Settings: internal flash.
-- BLE name `spn-t`, same service and commands as the ESP32-C3 build.
+- BLE name `spn-t`, same service and commands as the ESP32-C3 build. Protocol: `core/ble_protocol.h`; track line format: `core/track_line.h`.

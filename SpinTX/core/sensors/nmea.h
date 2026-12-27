@@ -9,8 +9,8 @@
 #define NMEA_MAX_LINE 96  // NMEA allows 82 characters per sentence
 
 typedef struct {
-    float lat_deg;      // + north
-    float lon_deg;      // + east
+    double lat_deg;     // + north
+    double lon_deg;     // + east
     float altitude_m;   // above mean sea level
     float speed_kmh;
     float course_deg;
@@ -19,7 +19,7 @@ typedef struct {
     bool valid;         // RMC status 'A'
     uint8_t hour, minute, second;  // UTC
     uint8_t day, month;
-    uint16_t year;
+    uint16_t year;      // 0 until RMC has a date
 } gps_fix_t;
 
 typedef enum {
@@ -38,3 +38,7 @@ typedef struct {
 
 void nmea_decoder_init(nmea_decoder_t *dec);
 nmea_result_t nmea_decoder_feed(nmea_decoder_t *dec, char c, gps_fix_t *fix);
+
+// UTC date and time of the fix as Unix seconds; -1 if the receiver has no date yet.
+// Receivers usually know the time before they have a position fix.
+int64_t nmea_fix_unix_time(const gps_fix_t *fix);

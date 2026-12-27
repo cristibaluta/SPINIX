@@ -1,6 +1,6 @@
 # Plan: Portable core + HAL for ESP32-C3 and nRF52840 (Seeed XIAO nRF52840)
 
-Status: Phase 0 steps 1, 1b, 2 done; Phase 1 done (steps 4-10; step 3 baseline deferred, no ESP board); Phase 2 done (steps 11-13, rc_ble dropped); Phase 3 steps 14-17 done (both targets build the full app, nothing run on hardware yet). Next: step 18, flash the XIAO and test. Tick steps as they complete.
+Status: Phase 0 steps 1, 1b, 2 done; Phase 1 done (steps 4-10; step 3 baseline deferred, no ESP board); Phase 2 done (steps 11-13, rc_ble dropped); Phase 3 steps 14-17 done (both targets build the full app, nothing run on hardware yet); Phase 4 step 19 done (track line format + live BLE data). Next: step 18, flash the XIAO and test. Tick steps as they complete.
 Background on Zephyr / nRF Connect SDK: [docs/zephyr-vs-ios.md](docs/zephyr-vs-ios.md).
 
 ## Order (updated)
@@ -88,7 +88,7 @@ SpinTX/
 | `hal_kv.h` | `load(key,buf,len)` / `save(key,buf,len)` of a versioned blob; core keeps settings cached in RAM | NVS blob | settings subsystem (`settings_save_one`, `settings_load_subtree_direct`) |
 | `hal_fs.h` | `init`/`open_append`/`write`/`close`/`info` (no `FILE*` in core) | `esp_littlefs` + stdio (current `storage.c`) | fs API + LittleFS (XIAO has 2 MB QSPI flash) |
 | `hal_led.h` | `set_rgb(r,g,b)` | `led_strip` RMT | `led_strip` API or GPIO/PWM for the XIAO onboard RGB LED |
-| `hal_ble.h` | `init(name, rx_cb, conn_cb)`, `indicate(conn,buf,len)` (blocks until acked), `max_payload(conn)` | NimBLE (`ble_gatts_indicate_custom`) | GATT service via `BT_GATT_SERVICE_DEFINE`, `bt_gatt_indicate` |
+| `hal_ble.h` | `init(name, rx_cb, conn_cb)`, `subscribed(conn)`, `send(conn,buf,len)` (indication if the peer enabled indications, blocks until acked; otherwise notification), `max_payload(conn)` | NimBLE (`ble_gatts_indicate_custom` / `ble_gatts_notify_custom`) | GATT service via `BT_GATT_SERVICE_DEFINE`, `bt_gatt_indicate` / `bt_gatt_notify` |
 | `sensors.h` | `env_read(&temp_c,&hum_pct)`, `baro_read(&pressure_hpa)`, return error codes | esp-idf-lib `aht` + `dps310`; `i2cdev_init` in `platform_init` | sensor API (`sensor_sample_fetch` / `sensor_channel_get`) with devicetree nodes |
 
 Pin numbers: ESP in `platform/esp_idf/board_pins.c`; Zephyr in devicetree aliases in `targets/nrf52840/boards/<board>.overlay`.
@@ -144,6 +144,16 @@ Decided: no rc_ble. The ESP port talks to ESP-IDF's NimBLE directly (`platform/e
 - [x] 17. `ble_transport` with Zephyr GATT: same 128-bit UUIDs; raise ATT MTU (`CONFIG_BT_L2CAP_TX_MTU`, `CONFIG_BT_BUF_ACL_RX_SIZE`); `CONFIG_CBPRINTF_FP_SUPPORT` for float logs.
   - Done: `platform/zephyr/hal_ble.c` (`BT_GATT_SERVICE_DEFINE`, advertising restarted from the connection `recycled` callback, `bt_gatt_indicate` waits for the params' `destroy`). ATT MTU 247 (payload 244). `targets/nrf52840/src/main.c` = `platform_init(); app_start();` and the target builds all of `CORE_SRCS`: FLASH 218 KB / 788 KB, RAM 77 KB / 256 KB.
 - [ ] 18. Flash over USB (UF2, no SWD probe); compare against the Phase 0 baseline.
+
+### Phase 4: recorded and live data
+- [x] 19. Every sensor value is recorded and sent; G-code-like track lines; live BLE data every second.
+  - Track line (`core/track_line.c/.h`, format documented there): one line per second, space-separated `<letter><value>` words, a value left out when unchanged at its written resolution, `<letter>-` when unavailable, `T` always written. Letters: T time (Unix s), X/Y lon/lat (5 decimals), Z altitude, V GPS speed, S wheel speed, C cadence, E temperature, H humidity, P pressure. First line after boot (and after a failed write) is full. Integer formatting of its own, no float `printf`.
+    `T1798365600 X21.22571 Y45.75372 Z92.4 V18.3 S18.1 C82 E21.4 H48 P1013.2`
+  - `task_storage` writes these to `track.txt` (was `track.csv`).
+  - `bike_data_t`: units in every name, validity flags (`gps_valid`, `time_valid`, `env_valid`, `baro_valid`), `time_unix_s` from the GPS RMC date/time (also before a position fix), kept running on `hal_now_us()` between updates. `data_clear_gps/temperature/barometer` on lost fix, 5 s without NMEA, or a failed sensor read. Latitude/longitude are `double` end to end (a float loses ~1 m at 5 decimals). `nmea_fix_unix_time()`.
+  - BLE: `hal_ble_indicate` replaced by `hal_ble_send` + `hal_ble_subscribed`. iOS CoreBluetooth `setNotifyValue(true)` enables notifications, not indications, so both ports now send the way the phone subscribed. NimBLE: notifications retry on mbuf exhaustion (10 ms, up to 3 s) to pace long transfers; Zephyr: `bt_gatt_notify` waits for an ATT buffer when called from a thread.
+  - `task_ble`: while the phone is subscribed, one live track line per second (own encoder, first line full). `GET_GPS` now sends `BEGIN\n`, the file's lines, `END\n`; live lines pause during the transfer.
+  - Host-tested: encoder (skipping, `-`, negatives, rounding, overflow), Unix time, chunking with BEGIN/END.
 
 ## Relevant files
 - ESP target: `targets/esp32c3/CMakeLists.txt`, `targets/esp32c3/main/CMakeLists.txt`, `targets/esp32c3/main/main.c`

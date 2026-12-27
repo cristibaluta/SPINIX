@@ -4,33 +4,67 @@
 #define LOCK_TIMEOUT_MS 100
 
 static bike_data_t s_data = {0};
+static int64_t s_time_set_us;  // hal_now_us() when s_data.time_unix_s was set
 static hal_mutex_t s_mutex;
 
 void data_init(void) {
     hal_mutex_init(&s_mutex);
 }
 
-void data_set_gps(float lat, float lon, float altitude, float speed_kmh) {
+void data_set_gps(double lat_deg, double lon_deg, float altitude_m, float speed_kmh) {
     if (hal_mutex_lock(&s_mutex, LOCK_TIMEOUT_MS) == HAL_OK) {
-        s_data.lat = lat;
-        s_data.lon = lon;
-        s_data.altitude = altitude;
+        s_data.gps_valid = true;
+        s_data.lat_deg = lat_deg;
+        s_data.lon_deg = lon_deg;
+        s_data.altitude_m = altitude_m;
         s_data.gps_speed_kmh = speed_kmh;
         hal_mutex_unlock(&s_mutex);
     }
 }
 
-void data_set_temperature(float temp, float humidity) {
+void data_clear_gps(void) {
     if (hal_mutex_lock(&s_mutex, LOCK_TIMEOUT_MS) == HAL_OK) {
-        s_data.temperature = temp;
-        s_data.humidity = humidity;
+        s_data.gps_valid = false;
         hal_mutex_unlock(&s_mutex);
     }
 }
 
-void data_set_barometer(float pressure) {
+void data_set_time(int64_t unix_s) {
     if (hal_mutex_lock(&s_mutex, LOCK_TIMEOUT_MS) == HAL_OK) {
-        s_data.pressure = pressure;
+        s_data.time_valid = true;
+        s_data.time_unix_s = unix_s;
+        s_time_set_us = hal_now_us();
+        hal_mutex_unlock(&s_mutex);
+    }
+}
+
+void data_set_temperature(float temperature_c, float humidity_pct) {
+    if (hal_mutex_lock(&s_mutex, LOCK_TIMEOUT_MS) == HAL_OK) {
+        s_data.env_valid = true;
+        s_data.temperature_c = temperature_c;
+        s_data.humidity_pct = humidity_pct;
+        hal_mutex_unlock(&s_mutex);
+    }
+}
+
+void data_clear_temperature(void) {
+    if (hal_mutex_lock(&s_mutex, LOCK_TIMEOUT_MS) == HAL_OK) {
+        s_data.env_valid = false;
+        hal_mutex_unlock(&s_mutex);
+    }
+}
+
+void data_set_barometer(float pressure_hpa) {
+    if (hal_mutex_lock(&s_mutex, LOCK_TIMEOUT_MS) == HAL_OK) {
+        s_data.baro_valid = true;
+        s_data.pressure_hpa = pressure_hpa;
+        hal_mutex_unlock(&s_mutex);
+    }
+}
+
+void data_clear_barometer(void) {
+    if (hal_mutex_lock(&s_mutex, LOCK_TIMEOUT_MS) == HAL_OK) {
+        s_data.baro_valid = false;
         hal_mutex_unlock(&s_mutex);
     }
 }
@@ -49,9 +83,9 @@ void data_set_wheel_speed(float speed_kmh) {
     }
 }
 
-void data_set_cadence(uint8_t cadence) {
+void data_set_cadence(uint8_t cadence_rpm) {
     if (hal_mutex_lock(&s_mutex, LOCK_TIMEOUT_MS) == HAL_OK) {
-        s_data.cadence = cadence;
+        s_data.cadence_rpm = cadence_rpm;
         hal_mutex_unlock(&s_mutex);
     }
 }
@@ -61,6 +95,9 @@ bike_data_t data_get_snapshot(void) {
     bike_data_t snapshot = {0};
     if (hal_mutex_lock(&s_mutex, LOCK_TIMEOUT_MS) == HAL_OK) {
         snapshot = s_data;
+        if (snapshot.time_valid) {
+            snapshot.time_unix_s += (hal_now_us() - s_time_set_us) / 1000000;
+        }
         hal_mutex_unlock(&s_mutex);
     }
     return snapshot;

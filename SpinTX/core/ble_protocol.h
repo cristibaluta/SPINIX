@@ -1,8 +1,16 @@
 // SpinTX BLE protocol, independent of the BLE stack (see hal/hal_ble.h).
 //
+// Data goes out as notifications, or indications if the phone enabled those instead.
+// Every value holds whole text lines in the track line format (see track_line.h).
+//
+// Live: while the phone is subscribed, one line per second with the current values.
+// The first one has every value.
+//
 // The phone writes text commands to the characteristic:
-//   GET_GPS                     recorded track: CSV lines (see task_storage.h), whole lines
-//                               packed into each indication, then "END\n"
+//   GET_GPS                     recorded track: "BEGIN\n", the track file's lines packed
+//                               into each value, then "END\n". Live lines pause meanwhile;
+//                               lines received before BEGIN are live lines. The file
+//                               starts a full line at every boot.
 //   SET_WHEEL:<metres>          wheel diameter, 0.3 .. 1.5
 //   SET_RED, SET_GREEN, SET_BLUE  status LED colour
 
@@ -13,6 +21,7 @@
 
 #include "data.h"
 
+#define BLE_PROTOCOL_BEGIN "BEGIN\n"
 #define BLE_PROTOCOL_END "END\n"
 
 typedef enum {

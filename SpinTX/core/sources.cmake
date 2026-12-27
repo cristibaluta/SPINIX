@@ -22,6 +22,7 @@ set(CORE_SRCS
     ${CORE_DIR}/tasks/task_speed_cadence.c
     ${CORE_DIR}/tasks/task_storage.c
     ${CORE_DIR}/tasks/task_weather.c
+    ${CORE_DIR}/track_line.c
 )
 
 set(CORE_INCLUDE_DIRS

@@ -27,7 +27,7 @@ static struct k_spinlock conns_lock;
 
 static ssize_t on_read(struct bt_conn *conn, const struct bt_gatt_attr *attr, void *buf,
                        uint16_t len, uint16_t offset) {
-    return bt_gatt_attr_read(conn, attr, buf, len, offset, NULL, 0);  // empty: data goes out as indications
+    return bt_gatt_attr_read(conn, attr, buf, len, offset, NULL, 0);  // empty: data goes out as notifications/indications
 }
 
 static ssize_t on_write(struct bt_conn *conn, const struct bt_gatt_attr *attr, const void *buf,
@@ -144,34 +144,51 @@ static void on_indicate_destroy(struct bt_gatt_indicate_params *params) {
     k_sem_give(&ind_done);  // params may be reused now
 }
 
-int hal_ble_indicate(hal_ble_conn_t id, const uint8_t *data, size_t len) {
+static int map_err(int err) {
+    return err == 0 ? HAL_OK : err == -ENOTCONN ? HAL_ERR_NODEV : HAL_ERR_IO;
+}
+
+static int indicate(struct bt_conn *conn, const uint8_t *data, size_t len) {
+    ind_params = (struct bt_gatt_indicate_params){
+        .attr = CHR_VALUE_ATTR,
+        .func = on_indicate_result,
+        .destroy = on_indicate_destroy,
+        .data = data,
+        .len = (uint16_t)len,
+    };
+    ind_result = HAL_ERR_IO;  // unless the peer confirms
+    k_sem_reset(&ind_done);
+    int err = bt_gatt_indicate(conn, &ind_params);
+    if (err != 0) return map_err(err);
+    // Ends with the confirmation, the 30 s ATT timeout or the disconnection.
+    k_sem_take(&ind_done, K_FOREVER);
+    return ind_result;
+}
+
+bool hal_ble_subscribed(hal_ble_conn_t id) {
+    struct bt_conn *conn = conn_get(id);
+    if (conn == NULL) return false;
+    bool subscribed = bt_gatt_is_subscribed(conn, CHR_VALUE_ATTR, BT_GATT_CCC_NOTIFY) ||
+                      bt_gatt_is_subscribed(conn, CHR_VALUE_ATTR, BT_GATT_CCC_INDICATE);
+    bt_conn_unref(conn);
+    return subscribed;
+}
+
+int hal_ble_send(hal_ble_conn_t id, const uint8_t *data, size_t len) {
     struct bt_conn *conn = conn_get(id);
     if (conn == NULL) return HAL_ERR_NODEV;
 
     int result;
     if (len == 0 || len > hal_ble_max_payload(id)) {
         result = HAL_ERR_INVALID;
-    } else if (!bt_gatt_is_subscribed(conn, CHR_VALUE_ATTR, BT_GATT_CCC_INDICATE)) {
-        APP_LOGW("peer has not enabled indications");
-        result = HAL_ERR_INVALID;
+    } else if (bt_gatt_is_subscribed(conn, CHR_VALUE_ATTR, BT_GATT_CCC_INDICATE)) {
+        result = indicate(conn, data, len);
+    } else if (bt_gatt_is_subscribed(conn, CHR_VALUE_ATTR, BT_GATT_CCC_NOTIFY)) {
+        // Outside the system work queue the ATT buffer allocation waits for a free
+        // buffer, so a long transfer is paced by the link.
+        result = map_err(bt_gatt_notify(conn, CHR_VALUE_ATTR, data, (uint16_t)len));
     } else {
-        ind_params = (struct bt_gatt_indicate_params){
-            .attr = CHR_VALUE_ATTR,
-            .func = on_indicate_result,
-            .destroy = on_indicate_destroy,
-            .data = data,
-            .len = (uint16_t)len,
-        };
-        ind_result = HAL_ERR_IO;  // unless the peer confirms
-        k_sem_reset(&ind_done);
-        int err = bt_gatt_indicate(conn, &ind_params);
-        if (err == 0) {
-            // Ends with the confirmation, the 30 s ATT timeout or the disconnection.
-            k_sem_take(&ind_done, K_FOREVER);
-            result = ind_result;
-        } else {
-            result = err == -ENOTCONN ? HAL_ERR_NODEV : HAL_ERR_IO;
-        }
+        result = HAL_ERR_INVALID;
     }
     bt_conn_unref(conn);
     return result;

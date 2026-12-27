@@ -48,11 +48,12 @@ static bool all_digits(const char *s, int n) {
     return true;
 }
 
-// "ddmm.mmmm" / "dddmm.mmmm" + hemisphere -> signed degrees.
-static float parse_coord(const char *value, const char *hemisphere) {
-    float raw = strtof(value, NULL);
-    int deg = (int)(raw / 100.0f);
-    float result = deg + (raw - deg * 100.0f) / 60.0f;
+// "ddmm.mmmm" / "dddmm.mmmm" + hemisphere -> signed degrees. Double: a float loses
+// the 5th decimal of a degree (~1 m).
+static double parse_coord(const char *value, const char *hemisphere) {
+    double raw = strtod(value, NULL);
+    int deg = (int)(raw / 100.0);
+    double result = deg + (raw - deg * 100.0) / 60.0;
     return (hemisphere[0] == 'S' || hemisphere[0] == 'W') ? -result : result;
 }
 
@@ -154,4 +155,23 @@ nmea_result_t nmea_decoder_feed(nmea_decoder_t *dec, char c, gps_fix_t *fix) {
         dec->overflow = true;
     }
     return NMEA_NONE;
+}
+
+// Days since 1970-01-01 of a proleptic Gregorian date (Howard Hinnant's days_from_civil).
+static int64_t days_from_civil(int64_t y, unsigned m, unsigned d) {
+    y -= m <= 2;
+    const int64_t era = (y >= 0 ? y : y - 399) / 400;
+    const unsigned yoe = (unsigned)(y - era * 400);
+    const unsigned doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
+    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + (int64_t)doe - 719468;
+}
+
+int64_t nmea_fix_unix_time(const gps_fix_t *fix) {
+    if (fix->year == 0 || fix->month < 1 || fix->month > 12 || fix->day < 1 || fix->day > 31 ||
+        fix->hour > 23 || fix->minute > 59 || fix->second > 60) {
+        return -1;
+    }
+    return days_from_civil(fix->year, fix->month, fix->day) * 86400 +
+           fix->hour * 3600 + fix->minute * 60 + fix->second;
 }

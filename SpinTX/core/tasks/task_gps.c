@@ -48,8 +48,12 @@ void task_gps(void *params) {
             }
             if (r != NMEA_FIX) continue;
 
+            int64_t unix_s = nmea_fix_unix_time(&fix);
+            if (unix_s >= 0) data_set_time(unix_s);
+
             if (!fix.valid) {
                 APP_LOGI("no fix (%u satellites)", fix.sats_in_use);
+                data_clear_gps();
                 continue;
             }
             APP_LOGI("%u/%02u/%02u %02u:%02u:%02u UTC => "
@@ -64,6 +68,7 @@ void task_gps(void *params) {
         // last_line_us == 0 means already warned.
         if (last_line_us != 0 && (hal_now_us() - last_line_us) > (int64_t)NO_DATA_WARN_MS * 1000) {
             APP_LOGW("no NMEA data for %d s: GPS missing or not wired", NO_DATA_WARN_MS / 1000);
+            data_clear_gps();  // the time keeps running on the system clock
             receiving = false;
             last_line_us = 0;
         }

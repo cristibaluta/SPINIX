@@ -11,12 +11,14 @@
 #include "hal_log.h"
 #include "hal_os.h"
 #include "task_storage.h"
+#include "track_line.h"
 
 APP_LOG_MODULE(ble);
 
 #define DEVICE_NAME   "spn-t"
 #define MAX_CMD_LEN   64
-#define MAX_CHUNK_LEN 256  // largest indication we build; the MTU may allow less
+#define MAX_CHUNK_LEN 256  // largest value we build; the MTU may allow less
+#define LIVE_PERIOD_US 1000000
 
 typedef struct {
     hal_ble_conn_t conn;
@@ -39,15 +41,58 @@ static void on_rx(hal_ble_conn_t conn, const uint8_t *data, size_t len) {
     }
 }
 
+// One connection at a time; written in the BLE stack's context.
+static volatile hal_ble_conn_t s_conn;
+static volatile bool s_connected;
+
 static void on_conn(hal_ble_conn_t conn, bool connected) {
     APP_LOGI("%s (conn %u)", connected ? "connected" : "disconnected", conn);
+    if (connected) {
+        s_conn = conn;
+        s_connected = true;
+    } else if (conn == s_conn) {
+        s_connected = false;
+    }
 }
 
-// Sends the recorded track as whole CSV lines packed into indications, then END.
-// Stops without END if an indication fails (the phone disconnected or didn't ack).
+// Sends the current values as one track line. The first line after the phone
+// subscribes, or after a failed send, has every value.
+static void send_live(void) {
+    static track_line_t live;
+    static bool warned;  // once per connection
+    hal_ble_conn_t conn = s_conn;
+    if (!s_connected || !hal_ble_subscribed(conn)) {
+        track_line_reset(&live);
+        if (!s_connected) warned = false;
+        return;
+    }
+
+    bike_data_t d = data_get_snapshot();
+    char line[TRACK_LINE_MAX];
+    size_t len = track_line_encode(&live, &d, line, sizeof(line));
+    if (len == 0 || len > hal_ble_max_payload(conn)) {
+        if (!warned) {
+            APP_LOGW("live line of %u bytes doesn't fit the MTU", (unsigned)len);
+            warned = true;
+        }
+        track_line_reset(&live);
+    } else if (hal_ble_send(conn, (const uint8_t *)line, len) != HAL_OK) {
+        track_line_reset(&live);
+    }
+}
+
+static bool send_text(hal_ble_conn_t conn, const char *text) {
+    return hal_ble_send(conn, (const uint8_t *)text, strlen(text)) == HAL_OK;
+}
+
+// Sends BEGIN, the recorded track as whole lines packed into each value, then END.
+// Stops without END if a send fails (the phone disconnected or didn't ack).
 static void send_track(hal_ble_conn_t conn) {
+    if (!hal_ble_subscribed(conn)) {
+        APP_LOGW("track requested before subscribing");
+        return;
+    }
     size_t max = hal_ble_max_payload(conn);
-    if (max == 0) return;
     if (max > MAX_CHUNK_LEN) max = MAX_CHUNK_LEN;
 
     int file = hal_fs_open(TRACK_FILE, HAL_FS_READ);
@@ -59,11 +104,11 @@ static void send_track(hal_ble_conn_t conn) {
     size_t len = 0;
     unsigned int chunks = 0;
     bool eof = false;
-    bool skipping = false;  // inside a line longer than one indication
-    bool ok = true;
+    bool skipping = false;  // inside a line longer than one value
+    bool ok = send_text(conn, BLE_PROTOCOL_BEGIN);
 
     while (ok && file >= 0 && !(eof && len == 0)) {
-        // Fill the buffer so each indication carries as many lines as fit.
+        // Fill the buffer so each value carries as many lines as fit.
         if (!eof && len < max) {
             int n = hal_fs_read(file, buf + len, max - len);
             if (n < 0) {
@@ -90,7 +135,7 @@ static void send_track(hal_ble_conn_t conn) {
             whole = ble_protocol_whole_lines(buf + start, len - start);
         }
         if (whole > 0) {
-            if (hal_ble_indicate(conn, (const uint8_t *)buf + start, whole) != HAL_OK) {
+            if (hal_ble_send(conn, (const uint8_t *)buf + start, whole) != HAL_OK) {
                 ok = false;
                 break;
             }
@@ -108,11 +153,10 @@ static void send_track(hal_ble_conn_t conn) {
     }
     if (file >= 0) hal_fs_close(file);
 
-    if (ok && hal_ble_indicate(conn, (const uint8_t *)BLE_PROTOCOL_END,
-                               strlen(BLE_PROTOCOL_END)) == HAL_OK) {
-        APP_LOGI("track sent: %u indications", chunks);
+    if (ok && send_text(conn, BLE_PROTOCOL_END)) {
+        APP_LOGI("track sent: %u values", chunks);
     } else {
-        APP_LOGW("track transfer aborted after %u indications", chunks);
+        APP_LOGW("track transfer aborted after %u values", chunks);
     }
 }
 
@@ -128,8 +172,19 @@ void task_ble(void *param) {
     APP_LOGI("advertising as %s", DEVICE_NAME);
 
     cmd_msg_t msg;
+    int64_t next_live_us = hal_now_us() + LIVE_PERIOD_US;
     while (1) {
-        if (hal_queue_receive(&cmd_queue, &msg, HAL_WAIT_FOREVER) != HAL_OK) continue;
+        int64_t wait_us = next_live_us - hal_now_us();
+        uint32_t wait_ms = wait_us > 0 ? (uint32_t)((wait_us + 999) / 1000) : 0;
+        if (hal_queue_receive(&cmd_queue, &msg, wait_ms) != HAL_OK) {
+            if (hal_now_us() < next_live_us) continue;
+            send_live();
+            next_live_us += LIVE_PERIOD_US;
+            if (next_live_us < hal_now_us()) {
+                next_live_us = hal_now_us() + LIVE_PERIOD_US;  // fell behind (track transfer)
+            }
+            continue;
+        }
 
         ble_cmd_t cmd = ble_protocol_parse(msg.data, msg.len);
         switch (cmd.type) {

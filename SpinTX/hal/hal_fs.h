@@ -2,7 +2,7 @@
 
 #include "hal_types.h"
 
-// Files on the data flash. Names are relative to the mount point, e.g. "track.csv".
+// Files on the data flash. Names are relative to the mount point, e.g. "track.txt".
 typedef enum {
     HAL_FS_READ,
     HAL_FS_APPEND,  // create if missing

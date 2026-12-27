@@ -1,18 +1,29 @@
 #pragma once
+#include <stdbool.h>
 #include <stdint.h>
 
+// Latest value of every sensor. Each group has exactly one writer task; *_valid is
+// false while the value is unknown (no GPS fix, sensor missing or failing).
 typedef struct {
-    float lat;
-    float lon;
-    float altitude;
-    float gps_speed_kmh;    // written by task_gps
-    float wheel_speed_kmh;  // written by task_speed_cadence
-    uint8_t cadence;
-    float temperature;
-    float humidity;
-    float pressure;
+    // task_gps
+    bool gps_valid;
+    double lat_deg;   // + north
+    double lon_deg;   // + east
+    float altitude_m; // above mean sea level
+    float gps_speed_kmh;
+    // task_gps; keeps running on the system clock between GPS updates
+    bool time_valid;
+    int64_t time_unix_s;  // UTC
+    // task_speed_cadence (hall sensors can't be detected: always valid)
+    float wheel_speed_kmh;
+    uint8_t cadence_rpm;
+    // task_weather
+    bool env_valid;
+    float temperature_c;
+    float humidity_pct;
+    bool baro_valid;
+    float pressure_hpa;
     uint8_t heart_rate;
-    unsigned long timestamp;
 } bike_data_t;
 
 typedef enum {
@@ -27,12 +38,16 @@ extern volatile led_color_t g_led_color;
 // call once at startup before any task starts
 void data_init(void);
 
-void data_set_gps(float lat, float lon, float altitude, float speed_kmh);
-void data_set_temperature(float temp, float humidity);
-void data_set_barometer(float pressure);
+void data_set_gps(double lat_deg, double lon_deg, float altitude_m, float speed_kmh);
+void data_clear_gps(void);
+void data_set_time(int64_t unix_s);
+void data_set_temperature(float temperature_c, float humidity_pct);
+void data_clear_temperature(void);
+void data_set_barometer(float pressure_hpa);
+void data_clear_barometer(void);
 void data_set_heart_rate(uint8_t hr);
 void data_set_wheel_speed(float speed_kmh);
-void data_set_cadence(uint8_t cadence);
+void data_set_cadence(uint8_t cadence_rpm);
 
 // Returns a copy of the data
 bike_data_t data_get_snapshot(void);
