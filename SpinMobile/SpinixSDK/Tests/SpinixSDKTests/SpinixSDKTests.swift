@@ -45,6 +45,23 @@ final class SpinixSDKTests: XCTestCase {
                        [.track("T1 X1.0 Y2.0\nT2\n"), .live("T-")])
     }
 
+    func testWheel() {
+        // Round trip through SpinTX's 4-decimal diameter keeps whole millimetres
+        for mm in Wheel.circumferenceRangeMm {
+            let sent = SpinTXCommand.setWheel(circumferenceMm: mm).text
+            var r = SpinTXReceiver()
+            let reply = "WHEEL:" + sent.dropFirst("SET_WHEEL:".count) + "\n"
+            XCTAssertEqual(r.receive(Array(reply.utf8)), [.wheel(circumferenceMm: mm)], sent)
+        }
+        XCTAssertEqual(SpinTXCommand.setWheel(circumferenceMm: 2105).text, "SET_WHEEL:0.6700")
+        XCTAssertEqual(SpinTXCommand.setWheel(circumferenceMm: 943).text, "SET_WHEEL:0.3002")
+        XCTAssertEqual(SpinTXCommand.setWheel(circumferenceMm: 4712).text, "SET_WHEEL:1.4999")
+        XCTAssertEqual(SpinTXCommand.getWheel.bytes, Array("GET_WHEEL".utf8))
+
+        var r = SpinTXReceiver()
+        XCTAssertEqual(r.receive(Array("T-\nWHEEL:0.6700\nWHEEL:x\n".utf8)), [.live("T-"), .wheel(circumferenceMm: 2105)])
+    }
+
     func testDateMath() {
         XCTAssertEqual(UTCTime.iso8601(0), "1970-01-01T00:00:00Z")
         XCTAssertEqual(UTCTime.iso8601(1_798_365_600), "2026-12-27T10:00:00Z")

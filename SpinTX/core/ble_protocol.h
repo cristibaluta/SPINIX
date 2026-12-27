@@ -11,8 +11,13 @@
 //                               into each value, then "END\n". Live lines pause meanwhile;
 //                               lines received before BEGIN are live lines. The file
 //                               starts a full line at every boot.
-//   SET_WHEEL:<metres>          wheel diameter, 0.3 .. 1.5
+//   SET_WHEEL:<metres>          wheel diameter, 0.3 .. 1.5; replies like GET_WHEEL
+//   GET_WHEEL                   replies "WHEEL:<metres>\n", the stored wheel diameter
+//                               (4 decimals, e.g. "WHEEL:0.6700\n")
 //   SET_RED, SET_GREEN, SET_BLUE  status LED colour
+//
+// Replies are single lines with a ':' (live lines have none), sent after any track
+// transfer in progress.
 
 #pragma once
 
@@ -27,6 +32,7 @@
 typedef enum {
     BLE_CMD_UNKNOWN,  // unknown command or invalid argument
     BLE_CMD_GET_TRACK,
+    BLE_CMD_GET_WHEEL,
     BLE_CMD_SET_WHEEL,
     BLE_CMD_SET_LED,
 } ble_cmd_type_t;
@@ -42,3 +48,7 @@ ble_cmd_t ble_protocol_parse(const uint8_t *data, size_t len);
 
 // Length of buf up to and including its last '\n'; 0 if it holds no complete line.
 size_t ble_protocol_whole_lines(const char *buf, size_t len);
+
+// Writes the GET_WHEEL reply to buf (NUL-terminated). Returns its length, '\n'
+// included; 0 if buf is too small.
+size_t ble_protocol_wheel_reply(float diameter_m, char *buf, size_t size);

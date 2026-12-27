@@ -85,6 +85,14 @@ static bool send_text(hal_ble_conn_t conn, const char *text) {
     return hal_ble_send(conn, (const uint8_t *)text, strlen(text)) == HAL_OK;
 }
 
+static void send_wheel(hal_ble_conn_t conn) {
+    char reply[24];
+    if (ble_protocol_wheel_reply(app_settings_get_wheel_diameter(), reply, sizeof(reply)) == 0) return;
+    if (!send_text(conn, reply)) {
+        APP_LOGW("wheel reply not sent (not subscribed?)");
+    }
+}
+
 // Sends BEGIN, the recorded track as whole lines packed into each value, then END.
 // Stops without END if a send fails (the phone disconnected or didn't ack).
 static void send_track(hal_ble_conn_t conn) {
@@ -192,8 +200,12 @@ void task_ble(void *param) {
             APP_LOGI("track requested");
             send_track(msg.conn);
             break;
+        case BLE_CMD_GET_WHEEL:
+            send_wheel(msg.conn);
+            break;
         case BLE_CMD_SET_WHEEL:
             app_settings_set_wheel_diameter(cmd.wheel_diameter_m);
+            send_wheel(msg.conn);
             break;
         case BLE_CMD_SET_LED:
             g_led_color = cmd.led_color;

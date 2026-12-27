@@ -25,6 +25,8 @@ final class SpinTXConnection: NSObject {
     private(set) var values = BikeValues()
     /// Last line received, without the trailing newline.
     private(set) var rawLine = ""
+    /// Wheel circumference stored on SpinTX; nil until it has been read after connecting.
+    private(set) var wheelCircumferenceMm: Int?
     /// Result of the last command sent, for the UI.
     private(set) var commandStatus: String?
 
@@ -37,6 +39,7 @@ final class SpinTXConnection: NSObject {
     @ObservationIgnored private var peripheral: CBPeripheral?
     @ObservationIgnored private var characteristic: CBCharacteristic?
     @ObservationIgnored private var receiver = SpinTXReceiver()
+    @ObservationIgnored private var reportWriteResult = false
 
     override init() {
         super.init()
@@ -45,25 +48,24 @@ final class SpinTXConnection: NSObject {
 
     // MARK: Commands
 
-    /// Firmware stores the wheel diameter (0.3 .. 1.5 m, exclusive).
-    static let circumferenceRangeMm = 950...4700
-
     func setWheel(circumferenceMm: Int) {
-        let diameterM = Double(circumferenceMm) / 1000 / Double.pi
-        send(String(format: "SET_WHEEL:%.4f", diameterM))
+        send(.setWheel(circumferenceMm: circumferenceMm))
     }
 
-    func setLed(_ command: String) {
-        send(command)
+    func setLed(_ color: SpinTXCommand.LedColor) {
+        send(.setLed(color))
     }
 
-    private func send(_ command: String) {
+    private func send(_ command: SpinTXCommand, reportStatus: Bool = true) {
         guard let peripheral, let characteristic else {
             commandStatus = "Not connected"
             return
         }
-        commandStatus = "Sending…"
-        peripheral.writeValue(Data(command.utf8), for: characteristic, type: .withResponse)
+        reportWriteResult = reportStatus
+        if reportStatus {
+            commandStatus = "Sending…"
+        }
+        peripheral.writeValue(Data(command.bytes), for: characteristic, type: .withResponse)
     }
 
     // MARK: Lifecycle
@@ -94,6 +96,7 @@ final class SpinTXConnection: NSObject {
         receiver.reset()
         values = BikeValues()
         rawLine = ""
+        wheelCircumferenceMm = nil
         commandStatus = nil
     }
 
@@ -101,9 +104,14 @@ final class SpinTXConnection: NSObject {
 
     private func receive(_ data: Data) {
         for message in receiver.receive(data) {
-            if case .live(let line) = message {
+            switch message {
+            case .live(let line):
                 values.apply(line: line)
                 rawLine = line
+            case .wheel(let mm):
+                wheelCircumferenceMm = mm
+            case .trackStarted, .track:
+                break
             }
         }
     }
@@ -168,6 +176,7 @@ extension SpinTXConnection: CBPeripheralDelegate {
             return
         }
         state = .connected
+        send(.getWheel, reportStatus: false)  // SpinTX replies once subscribed
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
@@ -176,6 +185,7 @@ extension SpinTXConnection: CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard reportWriteResult else { return }
         commandStatus = error.map { "Failed: \($0.localizedDescription)" } ?? "Sent"
     }
 

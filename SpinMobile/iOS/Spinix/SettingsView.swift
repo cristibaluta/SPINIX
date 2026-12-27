@@ -3,21 +3,37 @@
 //  Spinix
 //
 
+import SpinixSDK
 import SwiftUI
 
 struct SettingsView: View {
     @Environment(SpinTXConnection.self) private var spintx
-    @AppStorage("wheelCircumferenceMm") private var circumferenceMm = 2105  // 700x25C
+    /// What the user typed; starts as the value read from SpinTX. Not persisted.
+    @State private var newCircumferenceMm: Int?
 
-    private var isValid: Bool { SpinTXConnection.circumferenceRangeMm.contains(circumferenceMm) }
+    private var range: ClosedRange<Int> { Wheel.circumferenceRangeMm }
+
+    private var canSave: Bool {
+        guard spintx.isConnected, let mm = newCircumferenceMm else { return false }
+        return range.contains(mm) && mm != spintx.wheelCircumferenceMm
+    }
 
     var body: some View {
         Form {
             Section {
+                LabeledContent("On SpinTX") {
+                    if let mm = spintx.wheelCircumferenceMm {
+                        Text("\(mm) mm").monospacedDigit()
+                    } else if spintx.isConnected {
+                        ProgressView()
+                    } else {
+                        Text("Not connected")
+                    }
+                }
                 HStack {
-                    Text("Circumference")
+                    Text("New value")
                     Spacer()
-                    TextField("2105", value: $circumferenceMm, format: .number.grouping(.never))
+                    TextField("mm", value: $newCircumferenceMm, format: .number.grouping(.never))
                         .keyboardType(.numberPad)
                         .multilineTextAlignment(.trailing)
                         .monospacedDigit()
@@ -25,44 +41,46 @@ struct SettingsView: View {
                     Text("mm")
                         .foregroundStyle(.secondary)
                 }
+                .disabled(spintx.wheelCircumferenceMm == nil)
                 Button("Save to SpinTX") {
-                    spintx.setWheel(circumferenceMm: circumferenceMm)
+                    if let mm = newCircumferenceMm {
+                        spintx.setWheel(circumferenceMm: mm)
+                    }
                 }
-                .disabled(!spintx.isConnected || !isValid)
+                .disabled(!canSave)
             } header: {
-                Text("Wheel")
+                Text("Wheel circumference")
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
-                    if !isValid {
+                    if let mm = newCircumferenceMm, !range.contains(mm) {
                         Text("Must be \(range.lowerBound)–\(range.upperBound) mm.")
                             .foregroundStyle(.red)
-                    } else if !spintx.isConnected {
-                        Text("Connect to SpinTX to save.")
                     } else if let status = spintx.commandStatus {
                         Text(status)
                     }
-                    Text("Distance covered in one wheel turn. Common values: 700×25C 2105 mm, 700×28C 2136 mm, 29×2.2\" 2326 mm.")
+                    Text("Stored on SpinTX, not on this phone: read from the device each time it connects. Distance covered in one wheel turn, e.g. 700×25C 2105 mm, 700×28C 2136 mm, 29×2.2\" 2326 mm.")
                 }
             }
 
             Section("Status LED") {
                 HStack {
-                    ledButton("Red", .red, command: "SET_RED")
-                    ledButton("Green", .green, command: "SET_GREEN")
-                    ledButton("Blue", .blue, command: "SET_BLUE")
+                    ledButton("Red", .red, .red)
+                    ledButton("Green", .green, .green)
+                    ledButton("Blue", .blue, .blue)
                 }
                 .disabled(!spintx.isConnected)
             }
         }
         .navigationTitle("Settings")
+        .onChange(of: spintx.wheelCircumferenceMm, initial: true) { _, mm in
+            newCircumferenceMm = mm
+        }
     }
 
-    private var range: ClosedRange<Int> { SpinTXConnection.circumferenceRangeMm }
-
-    private func ledButton(_ title: String, _ color: Color, command: String) -> some View {
-        Button(title) { spintx.setLed(command) }
+    private func ledButton(_ title: String, _ tint: Color, _ color: SpinTXCommand.LedColor) -> some View {
+        Button(title) { spintx.setLed(color) }
             .buttonStyle(.bordered)
-            .tint(color)
+            .tint(tint)
             .frame(maxWidth: .infinity)
     }
 }

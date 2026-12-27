@@ -3,7 +3,7 @@
 ///
 /// Every value holds whole lines. Live lines come once per second while subscribed.
 /// After the GET_GPS command the recorded track comes as "BEGIN\n", its lines, then
-/// "END\n"; live lines pause meanwhile.
+/// "END\n"; live lines pause meanwhile. Command replies are lines with a ':'.
 public struct SpinTXReceiver: Sendable {
     public enum Message: Equatable, Sendable {
         /// A live line, without its newline. Apply it to `BikeValues`.
@@ -12,6 +12,8 @@ public struct SpinTXReceiver: Sendable {
         case trackStarted
         /// The whole recorded track, in the track file format (see `TrackFile`).
         case track(String)
+        /// Wheel size stored on SpinTX: reply to `SpinTXCommand.getWheel` / `.setWheel`.
+        case wheel(circumferenceMm: Int)
     }
 
     private var pending: [UInt8] = []  // after the last '\n'
@@ -43,6 +45,11 @@ public struct SpinTXReceiver: Sendable {
             } else if line == Self.begin {
                 track = []
                 messages.append(.trackStarted)
+            } else if line.starts(with: Self.wheelPrefix) {
+                let text = String(decoding: line.dropFirst(Self.wheelPrefix.count), as: UTF8.self)
+                if let diameter = Double(text) {
+                    messages.append(.wheel(circumferenceMm: Wheel.circumferenceMm(diameterM: diameter)))
+                }
             } else if !line.isEmpty {
                 messages.append(.live(String(decoding: line, as: UTF8.self)))
             }
@@ -58,4 +65,5 @@ public struct SpinTXReceiver: Sendable {
 
     private static let begin = Array("BEGIN".utf8)
     private static let end = Array("END".utf8)
+    private static let wheelPrefix = Array("WHEEL:".utf8)
 }
