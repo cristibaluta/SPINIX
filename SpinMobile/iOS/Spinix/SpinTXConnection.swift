@@ -54,16 +54,28 @@ final class SpinTXConnection: NSObject {
 
     private static let serviceUUID = CBUUID(string: "25AE1441-05D3-4C5B-8281-93D4E07420CF")
     private static let characteristicUUID = CBUUID(string: "25AE1442-05D3-4C5B-8281-93D4E07420CF")
+    private static let restoreID = "SpinTX"
+    private static let savedIDKey = "spintx.peripheral"
 
     @ObservationIgnored private var central: CBCentralManager!
     @ObservationIgnored private var peripheral: CBPeripheral?
     @ObservationIgnored private var characteristic: CBCharacteristic?
     @ObservationIgnored private var receiver = SpinTXReceiver()
     @ObservationIgnored private var reportWriteResult = false
+    /// The last SpinTX used: the app keeps a pending connection to it.
+    @ObservationIgnored private var savedID: UUID? = UserDefaults.standard.string(forKey: SpinTXConnection.savedIDKey)
+        .flatMap(UUID.init(uuidString:)) {
+        didSet { UserDefaults.standard.set(savedID?.uuidString, forKey: Self.savedIDKey) }
+    }
 
     override init() {
         super.init()
-        central = CBCentralManager(delegate: self, queue: .main)
+        // With a restore identifier iOS keeps the scan and the pending connection going
+        // after it closes the app, and relaunches the app in the background when SpinTX
+        // shows up (needs background mode bluetooth-central). Not after a force quit
+        // from the app switcher: then only once the user opens the app again.
+        central = CBCentralManager(delegate: self, queue: .main,
+                                   options: [CBCentralManagerOptionRestoreIdentifierKey: Self.restoreID])
     }
 
     // MARK: Commands
@@ -114,6 +126,13 @@ final class SpinTXConnection: NSObject {
             connect(connected)
             return
         }
+        // A pending connection to the SpinTX used before: it never times out, and iOS
+        // completes it as soon as that SpinTX is in range, also with the app closed.
+        if let savedID, let known = central.retrievePeripherals(withIdentifiers: [savedID]).first {
+            self.peripheral = known
+            central.connect(known)
+        }
+        // Meanwhile also look for any SpinTX (the first time, or a different one).
         state = .scanning
         central.scanForPeripherals(withServices: [Self.serviceUUID])
     }
@@ -170,6 +189,13 @@ final class SpinTXConnection: NSObject {
 }
 
 extension SpinTXConnection: CBCentralManagerDelegate {
+    func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
+        // iOS relaunched the app in the background for SpinTX. Keep the peripheral it
+        // hands back; scan() picks the connection up once Bluetooth reports powered on.
+        let restored = dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] ?? []
+        peripheral = restored.first { $0.identifier == savedID } ?? restored.first
+    }
+
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         switch central.state {
         case .poweredOn:
@@ -185,7 +211,12 @@ extension SpinTXConnection: CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
-        guard self.peripheral == nil else { return }
+        if let pending = self.peripheral {
+            // The saved SpinTX: its pending connection completes by itself.
+            guard pending.identifier != peripheral.identifier, pending.state != .connected else { return }
+            // A different SpinTX while the saved one is away: use this one.
+            central.cancelPeripheralConnection(pending)
+        }
         central.stopScan()
         connect(peripheral)
         // The name is in the scan response; peripheral.name may still be nil here.
@@ -193,16 +224,21 @@ extension SpinTXConnection: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        guard peripheral.identifier == self.peripheral?.identifier else { return }
+        central.stopScan()
+        state = .connecting
         deviceName = peripheral.name ?? deviceName
         peripheral.delegate = self
         peripheral.discoverServices([Self.serviceUUID])
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        guard peripheral.identifier == self.peripheral?.identifier else { return }  // one we dropped
         scan()
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        guard peripheral.identifier == self.peripheral?.identifier else { return }  // one we dropped
         scan()
     }
 }
@@ -231,6 +267,7 @@ extension SpinTXConnection: CBPeripheralDelegate {
             return
         }
         state = .connected
+        savedID = peripheral.identifier
         // SpinTX replies once subscribed
         send(.getWheel, reportStatus: false)
         send(.getVersion, reportStatus: false)
