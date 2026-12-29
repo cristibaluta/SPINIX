@@ -9,6 +9,10 @@ import SwiftUI
 
 @main
 struct SpinixApp: App {
+    init() {
+        AppLog.shared.log("App: launched")
+    }
+
     @State private var spintx = SpinTXConnection()
     @State private var spinrx = SpinRXConnection()
     @State private var strava = StravaClient()

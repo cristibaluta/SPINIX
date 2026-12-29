@@ -16,6 +16,10 @@ struct ContentView: View {
             .tabItem { Label("Rides", systemImage: "map") }
             AppSettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
+            #if DEBUG
+            LogView()
+                .tabItem { Label("Log", systemImage: "list.bullet.rectangle") }
+            #endif
         }
     }
 }

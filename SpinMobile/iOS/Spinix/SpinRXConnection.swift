@@ -63,12 +63,14 @@ final class SpinRXConnection: NSObject {
     /// Looks for a SpinRX nearby and pairs with the first one found.
     func setUp() {
         guard central.state == .poweredOn, !isSetUp else { return }
+        log("Set up: scanning")
         problem = nil
         state = .searching
         central.scanForPeripherals(withServices: [Self.serviceUUID])
     }
 
     func cancelSetUp() {
+        log("Cancel set up")
         central.stopScan()
         if let peripheral { central.cancelPeripheralConnection(peripheral) }
         peripheral = nil
@@ -78,6 +80,7 @@ final class SpinRXConnection: NSObject {
     /// Stops connecting to SpinRX. The pairing stays in iOS until the user removes it
     /// under Settings → Bluetooth.
     func forget() {
+        log("Forget")
         cancelSetUp()
         savedID = nil
         problem = nil
@@ -89,12 +92,14 @@ final class SpinRXConnection: NSObject {
     private func reconnect() {
         guard central.state == .poweredOn, let savedID else { return }
         if let peripheral, peripheral.identifier == savedID, peripheral.state == .connected {
+            log("Still connected to \(peripheral.logName)")
             state = .connected
             discover(peripheral)
             return
         }
         guard let known = central.retrievePeripherals(withIdentifiers: [savedID]).first else {
             // iOS no longer knows it (e.g. its Bluetooth settings were reset)
+            log("Saved SpinRX unknown to iOS")
             forget()
             return
         }
@@ -102,6 +107,7 @@ final class SpinRXConnection: NSObject {
     }
 
     private func connect(_ peripheral: CBPeripheral, state: State) {
+        log("Connect to \(peripheral.logName) (\(state))")
         self.peripheral = peripheral
         self.state = state
         // Never times out: iOS completes it whenever SpinRX is in range, even with the app
@@ -112,12 +118,14 @@ final class SpinRXConnection: NSObject {
     /// Reads the firmware version and, while pairing, the characteristic that needs it.
     private func discover(_ peripheral: CBPeripheral) {
         peripheral.delegate = self
+        log("Discover services")
         peripheral.discoverServices([Self.serviceUUID])
     }
 
     private func handleLost(_ peripheral: CBPeripheral, error: Error?) {
         guard peripheral.identifier == self.peripheral?.identifier else { return }
         if (error as? CBError)?.code == .peerRemovedPairingInformation {
+            log("SpinRX lost its pairing")
             problem = "SpinRX lost its pairing. Remove spn-r under Settings → Bluetooth, then set it up again."
             forget()
             return
@@ -130,8 +138,13 @@ final class SpinRXConnection: NSObject {
     }
 
     private func pairingFailed() {
+        log("Pairing failed")
         problem = "Pairing didn't finish. Try again, and type the code SpinRX shows."
         cancelSetUp()
+    }
+
+    private func log(_ message: String, error: Error? = nil) {
+        AppLog.shared.log("SpinRX: \(message)", error: error)
     }
 }
 
@@ -139,10 +152,12 @@ extension SpinRXConnection: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
         // iOS relaunched the app in the background for a connection it kept
         let restored = dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] ?? []
+        log("Restored by iOS: \(restored.map(\.logName))")
         peripheral = restored.first { $0.identifier == savedID }
     }
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        log("Bluetooth \(central.state.logName)")
         switch central.state {
         case .poweredOn:
             if isSetUp {
@@ -161,11 +176,13 @@ extension SpinRXConnection: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
         guard state == .searching else { return }
+        log("Discovered \(peripheral.logName), RSSI \(RSSI); stop scanning")
         central.stopScan()
         connect(peripheral, state: .pairing)
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        log("Connected to \(peripheral.logName)")
         guard peripheral.identifier == self.peripheral?.identifier else { return }
         if state != .pairing {
             state = .connected  // set up before: SpinRX encrypts with the saved bond
@@ -176,10 +193,12 @@ extension SpinRXConnection: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        log("Failed to connect to \(peripheral.logName)", error: error)
         handleLost(peripheral, error: error)
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        log("Disconnected from \(peripheral.logName)", error: error)
         handleLost(peripheral, error: error)
     }
 }
@@ -187,22 +206,27 @@ extension SpinRXConnection: CBCentralManagerDelegate {
 extension SpinRXConnection: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         guard let service = peripheral.services?.first(where: { $0.uuid == Self.serviceUUID }) else {
+            log("Service not found", error: error)
             if state == .pairing { pairingFailed() }
             return
         }
+        log("Discover characteristics")
         peripheral.discoverCharacteristics([Self.pairedUUID, Self.versionUUID], for: service)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         let characteristics = service.characteristics ?? []
         if let version = characteristics.first(where: { $0.uuid == Self.versionUUID }) {
+            log("Read firmware version")
             peripheral.readValue(for: version)
         }
         guard state == .pairing else { return }
         guard let paired = characteristics.first(where: { $0.uuid == Self.pairedUUID }) else {
+            log("Paired characteristic not found", error: error)
             pairingFailed()
             return
         }
+        log("Read paired characteristic, waiting for pairing")
         peripheral.readValue(for: paired)
     }
 
@@ -210,14 +234,19 @@ extension SpinRXConnection: CBPeripheralDelegate {
         if characteristic.uuid == Self.versionUUID {
             if error == nil, let data = characteristic.value {
                 firmwareVersion = String(decoding: data, as: UTF8.self)
+                log("Received firmware version \(firmwareVersion ?? "")")
+            } else {
+                log("Reading firmware version failed", error: error)
             }
             return
         }
         guard state == .pairing, characteristic.uuid == Self.pairedUUID else { return }
         guard error == nil else {
+            log("Reading paired characteristic failed", error: error)
             pairingFailed()
             return
         }
+        log("Paired")
         savedID = peripheral.identifier
         problem = nil
         state = .connected
