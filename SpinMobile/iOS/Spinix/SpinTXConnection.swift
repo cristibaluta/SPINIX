@@ -49,6 +49,8 @@ final class SpinTXConnection: NSObject {
     private(set) var trackClear = TrackClear.idle
     /// Firmware version of the SpinTX in use, e.g. "1.0"; nil until read after connecting.
     private(set) var firmwareVersion: String?
+    /// Battery of the SpinTX in use; nil if it has none or nothing was received yet.
+    private(set) var battery: SpinTXBattery?
 
     var isConnected: Bool { state == .connected }
 
@@ -162,6 +164,7 @@ final class SpinTXConnection: NSObject {
         wheelCircumferenceMm = nil
         commandStatus = nil
         firmwareVersion = nil
+        battery = nil
         if trackClear == .clearing {
             trackClear = .idle
         }
@@ -193,6 +196,8 @@ final class SpinTXConnection: NSObject {
             case .version(let version):
                 log("Received firmware version \(version)")
                 firmwareVersion = version
+            case .battery(let battery):
+                self.battery = battery
             }
         }
         if case .receiving = trackDownload {
@@ -303,6 +308,7 @@ extension SpinTXConnection: CBPeripheralDelegate {
         // SpinTX replies once subscribed
         send(.getWheel, reportStatus: false)
         send(.getVersion, reportStatus: false)
+        send(.getBattery, reportStatus: false)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {

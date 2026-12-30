@@ -12,6 +12,7 @@ set(CORE_SRCS
     ${SHARED_DIR}/spinix_broadcast.c
     ${CORE_DIR}/app.c
     ${CORE_DIR}/app_settings.c
+    ${CORE_DIR}/battery.c
     ${CORE_DIR}/ble_protocol.c
     ${CORE_DIR}/climb.c
     ${CORE_DIR}/hal_err.c
@@ -20,6 +21,7 @@ set(CORE_SRCS
     ${CORE_DIR}/sensors/hall.c
     ${CORE_DIR}/sensors/ld2410c.c
     ${CORE_DIR}/sensors/nmea.c
+    ${CORE_DIR}/tasks/task_battery.c
     ${CORE_DIR}/tasks/task_ble.c
     ${CORE_DIR}/tasks/task_buttons.c
     ${CORE_DIR}/tasks/task_gps.c

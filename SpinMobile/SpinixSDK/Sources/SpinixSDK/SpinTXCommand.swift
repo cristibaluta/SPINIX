@@ -16,6 +16,8 @@ public enum SpinTXCommand: Equatable, Sendable {
     /// `circumferenceMm` must be in `Wheel.circumferenceRangeMm`.
     case setWheel(circumferenceMm: Int)
     case setLed(LedColor)
+    /// Battery level and state; arrives as `SpinTXReceiver.Message.battery`.
+    case getBattery
 
     /// Bytes to write to the characteristic.
     public var bytes: [UInt8] {
@@ -32,6 +34,7 @@ public enum SpinTXCommand: Equatable, Sendable {
         case .setLed(.red): "SET_RED"
         case .setLed(.green): "SET_GREEN"
         case .setLed(.blue): "SET_BLUE"
+        case .getBattery: "GET_BATTERY"
         }
     }
 }

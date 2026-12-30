@@ -21,6 +21,7 @@ APP_LOG_MODULE(ble);
 #define DEVICE_NAME   "spn-t"
 #define MAX_CMD_LEN   64
 #define MAX_CHUNK_LEN 256  // largest value we build; the MTU may allow less
+#define BATTERY_LINE_MAX 32
 #define LIVE_PERIOD_US 1000000
 // Testing without a GPS module: broadcast a random timestamp instead of the GPS time.
 // Set to 0 once a GPS is fitted.
@@ -152,6 +153,27 @@ static void send_wheel(hal_ble_conn_t conn) {
     }
 }
 
+static bool send_battery(hal_ble_conn_t conn, char line[BATTERY_LINE_MAX]) {
+    bike_data_t d = data_get_snapshot();
+    return ble_protocol_battery_reply(&d, line, BATTERY_LINE_MAX) > 0 && send_text(conn, line);
+}
+
+// Sends the battery line after the phone subscribes and whenever it changes.
+static void send_battery_changes(void) {
+    static char sent[BATTERY_LINE_MAX];  // last one the phone got
+    hal_ble_conn_t conn = s_conn;
+    if (!s_connected || !hal_ble_subscribed(conn)) {
+        sent[0] = '\0';
+        return;
+    }
+    bike_data_t d = data_get_snapshot();
+    char line[BATTERY_LINE_MAX];
+    if (ble_protocol_battery_reply(&d, line, sizeof(line)) == 0 || strcmp(line, sent) == 0) return;
+    if (send_text(conn, line)) {
+        memcpy(sent, line, sizeof(sent));
+    }
+}
+
 // Sends BEGIN, the recorded track as whole lines packed into each value, then END.
 // Stops without END if a send fails (the phone disconnected or didn't ack).
 static void send_track(hal_ble_conn_t conn) {
@@ -246,6 +268,7 @@ void task_ble(void *param) {
         if (hal_queue_receive(&cmd_queue, &msg, wait_ms) != HAL_OK) {
             if (hal_now_us() < next_live_us) continue;
             send_live();
+            send_battery_changes();
             broadcast_live();
             next_live_us += LIVE_PERIOD_US;
             if (next_live_us < hal_now_us()) {
@@ -282,6 +305,13 @@ void task_ble(void *param) {
         case BLE_CMD_SET_LED:
             g_led_color = cmd.led_color;
             break;
+        case BLE_CMD_GET_BATTERY: {
+            char line[BATTERY_LINE_MAX];
+            if (!send_battery(msg.conn, line)) {
+                APP_LOGW("battery reply not sent (not subscribed?)");
+            }
+            break;
+        }
         case BLE_CMD_UNKNOWN:
         default:
             APP_LOGW("unknown command: %.*s", msg.len, (const char *)msg.data);

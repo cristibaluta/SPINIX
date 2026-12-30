@@ -18,6 +18,11 @@
 //   GET_WHEEL                   replies "WHEEL:<metres>\n", the stored wheel diameter
 //                               (4 decimals, e.g. "WHEEL:0.6700\n")
 //   SET_RED, SET_GREEN, SET_BLUE  status LED colour
+//   GET_BATTERY                 replies "BATTERY:<percent>,<state>\n", state one of
+//                               DISCHARGING, CHARGING, FULL, e.g.
+//                               "BATTERY:85,CHARGING\n"; "BATTERY:-\n" without a battery.
+//                               The same line is also sent by itself after subscribing
+//                               and whenever it changes.
 //
 // Replies are single lines with a ':' (live lines have none), sent after any track
 // transfer in progress.
@@ -43,6 +48,7 @@ typedef enum {
     BLE_CMD_GET_WHEEL,
     BLE_CMD_SET_WHEEL,
     BLE_CMD_SET_LED,
+    BLE_CMD_GET_BATTERY,
 } ble_cmd_type_t;
 
 typedef struct {
@@ -60,3 +66,6 @@ size_t ble_protocol_whole_lines(const char *buf, size_t len);
 // Writes the GET_WHEEL reply to buf (NUL-terminated). Returns its length, '\n'
 // included; 0 if buf is too small.
 size_t ble_protocol_wheel_reply(float diameter_m, char *buf, size_t size);
+
+// Writes the battery line for d's battery values, like ble_protocol_wheel_reply().
+size_t ble_protocol_battery_reply(const bike_data_t *d, char *buf, size_t size);

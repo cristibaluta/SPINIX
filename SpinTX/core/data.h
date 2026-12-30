@@ -2,6 +2,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+typedef enum {
+    BATTERY_DISCHARGING = 0,
+    BATTERY_CHARGING,
+    BATTERY_FULL,  // on USB, not charging
+} battery_state_t;
+
 // Latest value of every sensor. Each group has exactly one writer task; *_valid is
 // false while the value is unknown (no GPS fix, sensor missing or failing).
 typedef struct {
@@ -28,6 +34,10 @@ typedef struct {
     float distance_m;
     float ascent_m;
     float descent_m;
+    // task_battery; invalid on boards without a battery
+    bool battery_valid;
+    uint8_t battery_percent;
+    battery_state_t battery_state;
 } bike_data_t;
 
 typedef enum {
@@ -56,6 +66,8 @@ void data_set_wheel_speed(float speed_kmh);
 void data_set_cadence(uint8_t cadence_rpm);
 void data_add_distance(float meters);
 void data_set_climb(float ascent_m, float descent_m);
+void data_set_battery(uint8_t percent, battery_state_t state);
+void data_clear_battery(void);
 
 // Returns a copy of the data
 bike_data_t data_get_snapshot(void);

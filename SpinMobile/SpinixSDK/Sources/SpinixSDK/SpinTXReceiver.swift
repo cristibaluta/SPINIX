@@ -18,6 +18,9 @@ public struct SpinTXReceiver: Sendable {
         case trackCleared(Bool)
         /// Firmware version, e.g. "1.0": reply to `SpinTXCommand.getVersion`.
         case version(String)
+        /// Battery of SpinTX, nil if it has none: sent after subscribing, when it
+        /// changes, and as reply to `SpinTXCommand.getBattery`.
+        case battery(SpinTXBattery?)
     }
 
     private var pending: [UInt8] = []  // after the last '\n'
@@ -58,6 +61,13 @@ public struct SpinTXReceiver: Sendable {
                 messages.append(.trackCleared(line.dropFirst(Self.clearPrefix.count).elementsEqual(Self.ok)))
             } else if line.starts(with: Self.versionPrefix) {
                 messages.append(.version(String(decoding: line.dropFirst(Self.versionPrefix.count), as: UTF8.self)))
+            } else if line.starts(with: Self.batteryPrefix) {
+                let text = String(decoding: line.dropFirst(Self.batteryPrefix.count), as: UTF8.self)
+                if text == "-" {
+                    messages.append(.battery(nil))
+                } else if let battery = SpinTXBattery(text) {
+                    messages.append(.battery(battery))
+                }
             } else if !line.isEmpty {
                 messages.append(.live(String(decoding: line, as: UTF8.self)))
             }
@@ -77,4 +87,32 @@ public struct SpinTXReceiver: Sendable {
     private static let clearPrefix = Array("CLEAR:".utf8)
     private static let ok = Array("OK".utf8)
     private static let versionPrefix = Array("VERSION:".utf8)
+    private static let batteryPrefix = Array("BATTERY:".utf8)
+}
+
+/// Battery level and charging state of SpinTX.
+public struct SpinTXBattery: Equatable, Sendable {
+    public enum State: String, Sendable {
+        case discharging = "DISCHARGING"
+        case charging = "CHARGING"
+        /// On USB, not charging.
+        case full = "FULL"
+    }
+
+    /// 0...100, estimated from the voltage.
+    public var percent: Int
+    public var state: State
+
+    public init(percent: Int, state: State) {
+        self.percent = percent
+        self.state = state
+    }
+
+    /// "85,CHARGING"
+    init?(_ text: String) {
+        let parts = text.split(separator: ",", omittingEmptySubsequences: false)
+        guard parts.count == 2, let percent = Int(parts[0]), (0...100).contains(percent),
+              let state = State(rawValue: String(parts[1])) else { return nil }
+        self.init(percent: percent, state: state)
+    }
 }

@@ -41,6 +41,8 @@ ble_cmd_t ble_protocol_parse(const uint8_t *data, size_t len) {
         cmd.type = BLE_CMD_GET_VERSION;
     } else if (starts_with(data, len, "GET_WHEEL", &rest, &rest_len)) {
         cmd.type = BLE_CMD_GET_WHEEL;
+    } else if (starts_with(data, len, "GET_BATTERY", &rest, &rest_len)) {
+        cmd.type = BLE_CMD_GET_BATTERY;
     } else if (starts_with(data, len, "SET_WHEEL:", &rest, &rest_len)) {
         float d;
         if (parse_float(rest, rest_len, &d) && d > WHEEL_MIN_M && d < WHEEL_MAX_M) {
@@ -69,5 +71,15 @@ size_t ble_protocol_wheel_reply(float diameter_m, char *buf, size_t size) {
     // Integer formatting: float printf support is optional on small targets.
     unsigned int scaled = diameter_m > 0 ? (unsigned int)(diameter_m * 10000.0f + 0.5f) : 0;
     int n = snprintf(buf, size, "WHEEL:%u.%04u\n", scaled / 10000, scaled % 10000);
+    return n > 0 && (size_t)n < size ? (size_t)n : 0;
+}
+
+size_t ble_protocol_battery_reply(const bike_data_t *d, char *buf, size_t size) {
+    const char *state = d->battery_state == BATTERY_CHARGING ? "CHARGING"
+                        : d->battery_state == BATTERY_FULL   ? "FULL"
+                                                             : "DISCHARGING";
+    int n = d->battery_valid
+                ? snprintf(buf, size, "BATTERY:%u,%s\n", (unsigned)d->battery_percent, state)
+                : snprintf(buf, size, "BATTERY:-\n");
     return n > 0 && (size_t)n < size ? (size_t)n : 0;
 }

@@ -70,6 +70,17 @@ final class SpinixSDKTests: XCTestCase {
                        [.version("1.0"), .trackCleared(true), .trackCleared(false), .live("T-")])
     }
 
+    func testBattery() {
+        XCTAssertEqual(SpinTXCommand.getBattery.text, "GET_BATTERY")
+        var r = SpinTXReceiver()
+        XCTAssertEqual(r.receive(Array("BATTERY:85,CHARGING\nBATTERY:100,FULL\nBATTERY:0,DISCHARGING\nBATTERY:-\n".utf8)),
+                       [.battery(SpinTXBattery(percent: 85, state: .charging)),
+                        .battery(SpinTXBattery(percent: 100, state: .full)),
+                        .battery(SpinTXBattery(percent: 0, state: .discharging)),
+                        .battery(nil)])
+        XCTAssertEqual(r.receive(Array("BATTERY:101,FULL\nBATTERY:5\nBATTERY:5,X\n".utf8)), [])
+    }
+
     func testDateMath() {
         XCTAssertEqual(UTCTime.iso8601(0), "1970-01-01T00:00:00Z")
         XCTAssertEqual(UTCTime.iso8601(1_798_365_600), "2026-12-27T10:00:00Z")

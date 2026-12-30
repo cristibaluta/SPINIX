@@ -5,6 +5,7 @@
 //  Created by Cristian Baluta on 22.02.2026.
 //
 
+import SpinixSDK
 import SwiftUI
 
 /// Live values from SpinTX and the device it's connected to.
@@ -165,6 +166,9 @@ private struct DeviceCard: View {
                     StatusBadge(state: spintx.state)
                 }
                 Spacer()
+                if let battery = spintx.battery {
+                    BatteryBadge(battery: battery)
+                }
             }
             NavigationLink {
                 DeviceSettingsView()
@@ -177,6 +181,52 @@ private struct DeviceCard: View {
         }
         .padding()
         .card()
+    }
+}
+
+private struct BatteryBadge: View {
+    let battery: SpinTXBattery
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 2) {
+            HStack(spacing: 4) {
+                Text("\(battery.percent)%")
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                Image(systemName: symbol)
+                    .foregroundStyle(color)
+            }
+            if let status {
+                Text(status)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var symbol: String {
+        if battery.state == .charging { return "battery.100percent.bolt" }
+        return switch battery.percent {
+        case 88...: "battery.100percent"
+        case 63...: "battery.75percent"
+        case 38...: "battery.50percent"
+        case 13...: "battery.25percent"
+        default: "battery.0percent"
+        }
+    }
+
+    private var color: Color {
+        if battery.state != .discharging { return .green }
+        return battery.percent <= 20 ? .red : .primary
+    }
+
+    private var status: String? {
+        switch battery.state {
+        case .charging: "Charging"
+        case .full: "Charged"
+        case .discharging: nil
+        }
     }
 }
 

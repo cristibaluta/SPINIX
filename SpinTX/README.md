@@ -40,7 +40,9 @@ Pins are set in [targets/nrf52840/boards/xiao_ble.overlay](targets/nrf52840/boar
 | GND | GND of everything, other side of the hall sensors and the button |
 
 On board: RGB LED (status), 2 MB QSPI flash (track log), battery charger (BAT+/BAT-
-pads on the back).
+pads on the back). Battery level and charging state are sent to the phone over BLE;
+the level is estimated from the voltage, so it's rough, especially while charging.
+On USB with no battery connected the reading is meaningless.
 
 ### ESP32-C3
 Expects the ESP32-C3-DevKitM-1 layout: WS2812 LED on GPIO 8, BOOT button on GPIO 9.

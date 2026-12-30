@@ -105,6 +105,22 @@ void data_set_climb(float ascent_m, float descent_m) {
     }
 }
 
+void data_set_battery(uint8_t percent, battery_state_t state) {
+    if (hal_mutex_lock(&s_mutex, LOCK_TIMEOUT_MS) == HAL_OK) {
+        s_data.battery_valid = true;
+        s_data.battery_percent = percent;
+        s_data.battery_state = state;
+        hal_mutex_unlock(&s_mutex);
+    }
+}
+
+void data_clear_battery(void) {
+    if (hal_mutex_lock(&s_mutex, LOCK_TIMEOUT_MS) == HAL_OK) {
+        s_data.battery_valid = false;
+        hal_mutex_unlock(&s_mutex);
+    }
+}
+
 // returns a full copy — caller works on the copy, not the live data
 bike_data_t data_get_snapshot(void) {
     bike_data_t snapshot = {0};

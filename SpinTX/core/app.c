@@ -4,6 +4,7 @@
 #include "hal_log.h"
 #include "hal_os.h"
 #include "app_settings.h"
+#include "task_battery.h"
 #include "task_ble.h"
 #include "task_buttons.h"
 #include "task_gps.h"
@@ -27,6 +28,7 @@ HAL_TASK_DEFINE(s_ble_task, STACK_BLE);
 HAL_TASK_DEFINE(s_led_task, STACK_DEFAULT);
 HAL_TASK_DEFINE(s_speed_task, STACK_DEFAULT);
 HAL_TASK_DEFINE(s_storage_task, STACK_DEFAULT);
+HAL_TASK_DEFINE(s_battery_task, STACK_DEFAULT);
 
 static void start(hal_task_t *task, const char *name, hal_task_fn_t fn, hal_prio_t prio) {
     int err = hal_task_start(task, name, fn, NULL, prio);
@@ -48,4 +50,5 @@ void app_start(void) {
     start(&s_led_task, "rgb_led", task_rgb_led, HAL_PRIO_NORMAL);
     start(&s_speed_task, "speed_cadence", task_speed_cadence, HAL_PRIO_NORMAL);
     start(&s_storage_task, "storage", task_storage, HAL_PRIO_LOW);
+    start(&s_battery_task, "battery", task_battery, HAL_PRIO_LOW);
 }
