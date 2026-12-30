@@ -26,7 +26,9 @@ struct SpinixApp: App {
                 .environment(strava)
                 .environment(rides)
                 .onChange(of: spintx.trackDownload) { _, download in
-                    guard case .done(let text) = download else { return }
+                    guard case .done(let text) = download else {
+                        return
+                    }
                     Task {
                         await rides.importTrackFile(text)
                         await rides.uploadFinishedRides(using: strava)
@@ -39,7 +41,9 @@ struct SpinixApp: App {
                     await rides.uploadFinishedRides(using: strava)
                 }
                 .onChange(of: rides.autoUpload) {
-                    Task { await rides.uploadFinishedRides(using: strava) }
+                    Task {
+                        await rides.uploadFinishedRides(using: strava)
+                    }
                 }
         }
     }
