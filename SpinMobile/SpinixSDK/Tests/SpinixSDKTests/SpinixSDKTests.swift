@@ -81,6 +81,41 @@ final class SpinixSDKTests: XCTestCase {
         XCTAssertEqual(r.receive(Array("BATTERY:101,FULL\nBATTERY:5\nBATTERY:5,X\n".utf8)), [])
     }
 
+    func testBroadcast() {
+        // Written by spinix_broadcast_encode() (SPINIX shared/spinix_broadcast.c)
+        var data: [UInt8] = [
+            0xFF, 0xFF, 0x53, 0x02, 0xA0, 0xE1, 0x30, 0x6B, 0x1F, 0xB5, 0x00, 0x52, 0xB7, 0x00, 0xF4, 0xFF,
+            0xCA, 0xFF, 0x30, 0x94, 0x27, 0x78, 0x40, 0xE2, 0x01, 0x59, 0x01, 0x2C, 0x01,
+        ]
+        let b = SpinTXBroadcast(manufacturerData: data)
+        XCTAssertEqual(b?.unixTime, 1_798_365_600)
+        XCTAssertEqual(b?.wheelSpeedKmh, 18.1)
+        XCTAssertEqual(b?.cadenceRpm, 82)
+        XCTAssertEqual(b?.gpsSpeedKmh, 18.3)
+        XCTAssertEqual(b?.altitudeM, -12)
+        XCTAssertEqual(b?.temperatureC, -5.4)
+        XCTAssertEqual(b?.humidityPct, 48)
+        XCTAssertEqual(b?.pressureHpa, 1013.2)
+        XCTAssertEqual(b?.heartRate, 120)
+        XCTAssertEqual(b?.distanceM, 123_456)
+        XCTAssertEqual(b?.ascentM, 345)
+        XCTAssertEqual(b?.descentM, 300)
+
+        data[8] = 0  // no group is valid
+        let none = SpinTXBroadcast(manufacturerData: data)
+        XCTAssertNil(none?.unixTime)
+        XCTAssertNil(none?.gpsSpeedKmh)
+        XCTAssertNil(none?.altitudeM)
+        XCTAssertNil(none?.temperatureC)
+        XCTAssertNil(none?.pressureHpa)
+        XCTAssertNil(none?.heartRate)
+
+        XCTAssertNotNil(SpinTXBroadcast(manufacturerData: data + [0]))  // appended field
+        XCTAssertNil(SpinTXBroadcast(manufacturerData: data.dropLast()))
+        data[3] = 1  // other version
+        XCTAssertNil(SpinTXBroadcast(manufacturerData: data))
+    }
+
     func testDateMath() {
         XCTAssertEqual(UTCTime.iso8601(0), "1970-01-01T00:00:00Z")
         XCTAssertEqual(UTCTime.iso8601(1_798_365_600), "2026-12-27T10:00:00Z")

@@ -17,8 +17,8 @@ struct ContentView: View {
             AppSettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
             #if DEBUG
-            LogView()
-                .tabItem { Label("Log", systemImage: "list.bullet.rectangle") }
+            DebugView()
+                .tabItem { Label("Debug", systemImage: "ladybug") }
             #endif
         }
     }
