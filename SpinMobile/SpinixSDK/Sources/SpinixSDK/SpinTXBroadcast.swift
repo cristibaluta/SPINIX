@@ -37,12 +37,20 @@ public enum SpinTXBroadcast: Equatable, Sendable {
     public init?<Bytes: Sequence>(manufacturerData: Bytes) where Bytes.Element == UInt8 {
         let data = Array(manufacturerData)
         let p = 2  // start of the payload
-        guard data.count >= p + 4 else { return nil }
+        guard data.count >= p + 4 else {
+            return nil
+        }
 
-        func u16(_ offset: Int) -> Int { Int(data[offset]) | Int(data[offset + 1]) << 8 }
+        func u16(_ offset: Int) -> Int {
+            Int(data[offset]) | Int(data[offset + 1]) << 8
+        }
         guard u16(0) == Self.companyID,
-              data[p] == UInt8(ascii: "S"), data[p + 1] == Self.version else { return nil }
-        func i16(_ offset: Int) -> Int { Int(Int16(truncatingIfNeeded: u16(p + offset))) }
+              data[p] == UInt8(ascii: "S"), data[p + 1] == Self.version else {
+            return nil
+        }
+        func i16(_ offset: Int) -> Int {
+            Int(Int16(truncatingIfNeeded: u16(p + offset)))
+        }
 
         let type = data[p + 2]
         let flags = data[p + 3]

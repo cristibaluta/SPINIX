@@ -104,9 +104,13 @@ private struct GPXReader {
                 continue
             }
             let start = i + 1
-            guard let end = b[start...].firstIndex(of: UInt8(ascii: ">")) else { return nil }
+            guard let end = b[start...].firstIndex(of: UInt8(ascii: ">")) else {
+                return nil
+            }
             i = end + 1
-            guard start < end, b[start] != UInt8(ascii: "?"), b[start] != UInt8(ascii: "!") else { continue }
+            guard start < end, b[start] != UInt8(ascii: "?"), b[start] != UInt8(ascii: "!") else {
+                continue
+            }
             return parseTag(b[start..<end])
         }
         return nil
@@ -115,27 +119,46 @@ private struct GPXReader {
     private func parseTag(_ bytes: ArraySlice<UInt8>) -> Tag {
         var j = bytes.startIndex
         let closing = bytes[j] == UInt8(ascii: "/")
-        if closing { j += 1 }
+
+        if closing {
+            j += 1
+        }
         let nameStart = j
-        while j < bytes.endIndex, !isSpace(bytes[j]), bytes[j] != UInt8(ascii: "/") { j += 1 }
+        while j < bytes.endIndex, !isSpace(bytes[j]), bytes[j] != UInt8(ascii: "/") {
+            j += 1
+        }
         var name = localName(bytes[nameStart..<j])
-        if closing { name = "/" + name }
+        if closing {
+            name = "/" + name
+        }
 
         var attributes: [String: String] = [:]
+
         while j < bytes.endIndex {
-            while j < bytes.endIndex, isSpace(bytes[j]) { j += 1 }
+            while j < bytes.endIndex, isSpace(bytes[j]) {
+                j += 1
+            }
             let keyStart = j
-            while j < bytes.endIndex, bytes[j] != UInt8(ascii: "="), !isSpace(bytes[j]) { j += 1 }
+            while j < bytes.endIndex, bytes[j] != UInt8(ascii: "="), !isSpace(bytes[j]) {
+                j += 1
+            }
             let key = localName(bytes[keyStart..<j])
-            while j < bytes.endIndex, bytes[j] != UInt8(ascii: "\""), bytes[j] != UInt8(ascii: "'") { j += 1 }
-            guard j < bytes.endIndex else { break }
+            while j < bytes.endIndex, bytes[j] != UInt8(ascii: "\""), bytes[j] != UInt8(ascii: "'") {
+                j += 1
+            }
+            guard j < bytes.endIndex else {
+                break
+            }
             let quote = bytes[j]
             let valueStart = j + 1
-            guard let valueEnd = bytes[valueStart...].firstIndex(of: quote) else { break }
+            guard let valueEnd = bytes[valueStart...].firstIndex(of: quote) else {
+                break
+            }
             attributes[key] = unescape(String(decoding: bytes[valueStart..<valueEnd], as: UTF8.self))
             j = valueEnd + 1
         }
         let selfClosing = bytes.last == UInt8(ascii: "/")
+
         return Tag(name: name, attributes: attributes, selfClosing: selfClosing)
     }
 
@@ -143,8 +166,12 @@ private struct GPXReader {
     private func text() -> String {
         let end = b[i...].firstIndex(of: UInt8(ascii: "<")) ?? b.count
         var text = unescape(String(decoding: b[i..<end], as: UTF8.self))
-        while let c = text.first, c.isWhitespace { text.removeFirst() }
-        while let c = text.last, c.isWhitespace { text.removeLast() }
+        while let c = text.first, c.isWhitespace {
+            text.removeFirst()
+        }
+        while let c = text.last, c.isWhitespace {
+            text.removeLast()
+        }
         return text
     }
 
@@ -158,20 +185,23 @@ private struct GPXReader {
     }
 
     private func unescape(_ text: String) -> String {
-        guard text.contains("&") else { return text }
+        guard text.contains("&") else {
+            return text
+        }
         var out = ""
         var entity: String?
+
         for c in text {
             if c == "&" {
                 entity = ""
             } else if c == ";", let name = entity {
                 switch name {
-                case "amp": out += "&"
-                case "lt": out += "<"
-                case "gt": out += ">"
-                case "quot": out += "\""
-                case "apos": out += "'"
-                default: out += "&\(name);"
+                    case "amp": out += "&"
+                    case "lt": out += "<"
+                    case "gt": out += ">"
+                    case "quot": out += "\""
+                    case "apos": out += "'"
+                    default: out += "&\(name);"
                 }
                 entity = nil
             } else if entity != nil {
@@ -180,7 +210,11 @@ private struct GPXReader {
                 out.append(c)
             }
         }
-        if let entity { out += "&" + entity }
+
+        if let entity {
+            out += "&" + entity
+        }
+
         return out
     }
 }

@@ -15,7 +15,9 @@ public struct CalendarDay: Hashable, Comparable, Codable, Sendable, LosslessStri
         let parts = description.split(separator: "-", omittingEmptySubsequences: false)
         guard parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
               let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
-              (1...12).contains(month), (1...31).contains(day) else { return nil }
+              (1...12).contains(month), (1...31).contains(day) else {
+            return nil
+        }
         self.init(year: year, month: month, day: day)
     }
 
@@ -54,6 +56,7 @@ enum UTCTime {
         let day = doy - (153 * mp + 2) / 5 + 1
         let month = mp < 10 ? mp + 3 : mp - 9
         let year = yoe + era * 400 + (month <= 2 ? 1 : 0)
+
         return (Int(year), Int(month), Int(day))
     }
 
@@ -65,6 +68,7 @@ enum UTCTime {
         let mp = Int64(month > 2 ? month - 3 : month + 9)
         let doy = (153 * mp + 2) / 5 + Int64(day) - 1
         let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+
         return era * 146_097 + doe - 719_468
     }
 
@@ -104,6 +108,7 @@ enum UTCTime {
         let (days, seconds) = split(unixTime)
         let (year, month, day) = civil(fromDays: days)
         let s = Int(seconds)
+
         return "\(pad(year, 4))-\(pad(month, 2))-\(pad(day, 2))T"
             + "\(pad(s / 3600, 2)):\(pad(s / 60 % 60, 2)):\(pad(s % 60, 2))Z"
     }
@@ -116,12 +121,17 @@ enum UTCTime {
     /// `value` rounded to `decimals` places: (-0.456, 2) -> "-0.46"
     static func fixed(_ value: Double, decimals: Int) -> String {
         var scale = 1.0
-        for _ in 0..<decimals { scale *= 10 }
+        for _ in 0..<decimals {
+            scale *= 10
+        }
         let scaled = Int64((value * scale).rounded())
         let magnitude = String(scaled.magnitude)
         let padded = String(repeating: "0", count: max(0, decimals + 1 - magnitude.count)) + magnitude
         let sign = scaled < 0 ? "-" : ""
-        guard decimals > 0 else { return sign + padded }
+
+        guard decimals > 0 else {
+            return sign + padded
+        }
         return sign + padded.dropLast(decimals) + "." + padded.suffix(decimals)
     }
 }

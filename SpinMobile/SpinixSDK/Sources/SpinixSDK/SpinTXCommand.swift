@@ -26,15 +26,15 @@ public enum SpinTXCommand: Equatable, Sendable {
 
     var text: String {
         switch self {
-        case .getTrack: "GET_GPS"
-        case .clearTrack: "CLEAR_TRACK"
-        case .getVersion: "GET_VERSION"
-        case .getWheel: "GET_WHEEL"
-        case .setWheel(let mm): "SET_WHEEL:" + UTCTime.fixed(Wheel.diameterM(circumferenceMm: mm), decimals: 4)
-        case .setLed(.red): "SET_RED"
-        case .setLed(.green): "SET_GREEN"
-        case .setLed(.blue): "SET_BLUE"
-        case .getBattery: "GET_BATTERY"
+            case .getTrack: "GET_GPS"
+            case .clearTrack: "CLEAR_TRACK"
+            case .getVersion: "GET_VERSION"
+            case .getWheel: "GET_WHEEL"
+            case .setWheel(let mm): "SET_WHEEL:" + UTCTime.fixed(Wheel.diameterM(circumferenceMm: mm), decimals: 4)
+            case .setLed(.red): "SET_RED"
+            case .setLed(.green): "SET_GREEN"
+            case .setLed(.blue): "SET_BLUE"
+            case .getBattery: "GET_BATTERY"
         }
     }
 }

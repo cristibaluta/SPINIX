@@ -29,7 +29,9 @@ public struct SpinTXReceiver: Sendable {
     public init() {}
 
     /// Bytes received so far of the recorded track, for progress.
-    public var trackBytesReceived: Int { track?.count ?? 0 }
+    public var trackBytesReceived: Int {
+        track?.count ?? 0
+    }
 
     public mutating func receive<Bytes: Sequence>(_ bytes: Bytes) -> [Message] where Bytes.Element == UInt8 {
         var messages: [Message] = []
@@ -111,8 +113,11 @@ public struct SpinTXBattery: Equatable, Sendable {
     /// "85,CHARGING"
     init?(_ text: String) {
         let parts = text.split(separator: ",", omittingEmptySubsequences: false)
-        guard parts.count == 2, let percent = Int(parts[0]), (0...100).contains(percent),
-              let state = State(rawValue: String(parts[1])) else { return nil }
+        guard parts.count == 2,
+                let percent = Int(parts[0]), (0...100).contains(percent),
+                let state = State(rawValue: String(parts[1])) else {
+            return nil
+        }
         self.init(percent: percent, state: state)
     }
 }

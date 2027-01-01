@@ -30,26 +30,30 @@ public struct BikeValues: Equatable, Sendable {
 
     public mutating func apply(line: Substring) {
         for word in line.split(separator: " ") {
-            guard let letter = word.first else { continue }
+            guard let letter = word.first else {
+                continue
+            }
             let text = word.dropFirst()
             let unavailable = text == "-"
+
             switch letter {
-            case "T": Self.set(&unixTime, text, unavailable)
-            case "X": Self.set(&longitudeDeg, text, unavailable)
-            case "Y": Self.set(&latitudeDeg, text, unavailable)
-            case "Z": Self.set(&altitudeM, text, unavailable)
-            case "V": Self.set(&gpsSpeedKmh, text, unavailable)
-            case "S": Self.set(&wheelSpeedKmh, text, unavailable)
-            case "C": Self.set(&cadenceRpm, text, unavailable)
-            case "E": Self.set(&temperatureC, text, unavailable)
-            case "H": Self.set(&humidityPct, text, unavailable)
-            case "P": Self.set(&pressureHpa, text, unavailable)
-            default: break
+                case "T": Self.set(&unixTime, text, unavailable)
+                case "X": Self.set(&longitudeDeg, text, unavailable)
+                case "Y": Self.set(&latitudeDeg, text, unavailable)
+                case "Z": Self.set(&altitudeM, text, unavailable)
+                case "V": Self.set(&gpsSpeedKmh, text, unavailable)
+                case "S": Self.set(&wheelSpeedKmh, text, unavailable)
+                case "C": Self.set(&cadenceRpm, text, unavailable)
+                case "E": Self.set(&temperatureC, text, unavailable)
+                case "H": Self.set(&humidityPct, text, unavailable)
+                case "P": Self.set(&pressureHpa, text, unavailable)
+                default: break
             }
         }
     }
 
-    private static func set<T: LosslessStringConvertible>(_ field: inout T?, _ text: Substring,
+    private static func set<T: LosslessStringConvertible>(_ field: inout T?,
+                                                          _ text: Substring,
                                                           _ unavailable: Bool) {
         if unavailable {
             field = nil
