@@ -23,6 +23,10 @@ APP_LOG_MODULE(ble);
 #define MAX_CHUNK_LEN 256  // largest value we build; the MTU may allow less
 #define BATTERY_LINE_MAX 32
 #define LIVE_PERIOD_US 1000000
+// Every STATUS_EVERY live periods one of them broadcasts the status packet instead of
+// the ride one. The first comes after STATUS_FIRST, once the sensors have been read.
+#define STATUS_EVERY 30
+#define STATUS_FIRST 5
 // Testing without a GPS module: broadcast a random timestamp instead of the GPS time.
 // Set to 0 once a GPS is fitted.
 #define BROADCAST_FAKE_TIME 1
@@ -108,6 +112,8 @@ static uint32_t fake_time(void) {
 // Puts the current values in the broadcast that SpinRX listens to (no connection).
 static void broadcast_live(void) {
     static bool warned;
+    static unsigned period;
+    bool status = period++ % STATUS_EVERY == STATUS_FIRST;
     bike_data_t d = data_get_snapshot();
     bool time_ok = d.time_valid && d.time_unix_s > 0 && d.time_unix_s <= (int64_t)UINT32_MAX;
     uint32_t time_unix_s = time_ok ? (uint32_t)d.time_unix_s : 0;  // GPS time
@@ -115,10 +121,13 @@ static void broadcast_live(void) {
     time_unix_s = fake_time();
     time_ok = true;
 #endif
+    // The encoder sends only the fields of the packet type
     spinix_broadcast_t b = {
+        .type = status ? SPINIX_BC_STATUS : SPINIX_BC_RIDE,
         .flags = (d.gps_valid ? SPINIX_BC_F_GPS : 0) | (time_ok ? SPINIX_BC_F_TIME : 0) |
                  (d.env_valid ? SPINIX_BC_F_ENV : 0) | (d.baro_valid ? SPINIX_BC_F_BARO : 0) |
-                 (d.heart_rate > 0 ? SPINIX_BC_F_HR : 0),
+                 (d.heart_rate > 0 ? SPINIX_BC_F_HR : 0) |
+                 (d.battery_valid ? SPINIX_BC_F_BATTERY : 0),
         .wheel_speed_kmh = d.wheel_speed_kmh,
         .cadence_rpm = d.cadence_rpm,
         .gps_speed_kmh = d.gps_speed_kmh,
@@ -131,8 +140,12 @@ static void broadcast_live(void) {
         .distance_m = d.distance_m > 0.0f ? (uint32_t)d.distance_m : 0,
         .ascent_m = whole_meters_u16(d.ascent_m),
         .descent_m = whole_meters_u16(d.descent_m),
+        .battery_percent = d.battery_percent,
+        .battery_state = d.battery_state == BATTERY_CHARGING ? SPINIX_BC_BATTERY_CHARGING
+                         : d.battery_state == BATTERY_FULL   ? SPINIX_BC_BATTERY_FULL
+                                                             : SPINIX_BC_BATTERY_DISCHARGING,
     };
-    uint8_t ad[SPINIX_BC_AD_LEN];
+    uint8_t ad[SPINIX_BC_AD_MAX];
     size_t len = spinix_broadcast_encode(&b, ad, sizeof(ad));
     int err = hal_ble_broadcast_set(ad, len);
     if (err != HAL_OK && !warned) {

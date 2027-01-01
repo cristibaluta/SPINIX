@@ -83,37 +83,43 @@ final class SpinixSDKTests: XCTestCase {
 
     func testBroadcast() {
         // Written by spinix_broadcast_encode() (SPINIX shared/spinix_broadcast.c)
-        var data: [UInt8] = [
-            0xFF, 0xFF, 0x53, 0x02, 0xA0, 0xE1, 0x30, 0x6B, 0x1F, 0xB5, 0x00, 0x52, 0xB7, 0x00, 0xF4, 0xFF,
-            0xCA, 0xFF, 0x30, 0x94, 0x27, 0x78, 0x40, 0xE2, 0x01, 0x59, 0x01, 0x2C, 0x01,
+        var ride: [UInt8] = [
+            0xFF, 0xFF, 0x53, 0x03, 0x00, 0x13, 0xA0, 0xE1, 0x30, 0x6B, 0xB5, 0x00, 0x52, 0xB7, 0x00, 0xF4,
+            0xFF, 0x78, 0x40, 0xE2, 0x01, 0x59, 0x01, 0x2C, 0x01,
         ]
-        let b = SpinTXBroadcast(manufacturerData: data)
-        XCTAssertEqual(b?.unixTime, 1_798_365_600)
-        XCTAssertEqual(b?.wheelSpeedKmh, 18.1)
-        XCTAssertEqual(b?.cadenceRpm, 82)
-        XCTAssertEqual(b?.gpsSpeedKmh, 18.3)
-        XCTAssertEqual(b?.altitudeM, -12)
-        XCTAssertEqual(b?.temperatureC, -5.4)
-        XCTAssertEqual(b?.humidityPct, 48)
-        XCTAssertEqual(b?.pressureHpa, 1013.2)
-        XCTAssertEqual(b?.heartRate, 120)
-        XCTAssertEqual(b?.distanceM, 123_456)
-        XCTAssertEqual(b?.ascentM, 345)
-        XCTAssertEqual(b?.descentM, 300)
+        guard case .ride(let r)? = SpinTXBroadcast(manufacturerData: ride) else { return XCTFail("no ride") }
+        XCTAssertEqual(r.unixTime, 1_798_365_600)
+        XCTAssertEqual(r.wheelSpeedKmh, 18.1)
+        XCTAssertEqual(r.cadenceRpm, 82)
+        XCTAssertEqual(r.gpsSpeedKmh, 18.3)
+        XCTAssertEqual(r.altitudeM, -12)
+        XCTAssertEqual(r.heartRate, 120)
+        XCTAssertEqual(r.distanceM, 123_456)
+        XCTAssertEqual(r.ascentM, 345)
+        XCTAssertEqual(r.descentM, 300)
 
-        data[8] = 0  // no group is valid
-        let none = SpinTXBroadcast(manufacturerData: data)
-        XCTAssertNil(none?.unixTime)
-        XCTAssertNil(none?.gpsSpeedKmh)
-        XCTAssertNil(none?.altitudeM)
-        XCTAssertNil(none?.temperatureC)
-        XCTAssertNil(none?.pressureHpa)
-        XCTAssertNil(none?.heartRate)
+        var status: [UInt8] = [0xFF, 0xFF, 0x53, 0x03, 0x01, 0x2C, 0xCA, 0xFF, 0x30, 0x94, 0x27, 0x55, 0x01]
+        guard case .status(let s)? = SpinTXBroadcast(manufacturerData: status) else { return XCTFail("no status") }
+        XCTAssertEqual(s.temperatureC, -5.4)
+        XCTAssertEqual(s.humidityPct, 48)
+        XCTAssertEqual(s.pressureHpa, 1013.2)
+        XCTAssertEqual(s.battery, SpinTXBattery(percent: 85, state: .charging))
 
-        XCTAssertNotNil(SpinTXBroadcast(manufacturerData: data + [0]))  // appended field
-        XCTAssertNil(SpinTXBroadcast(manufacturerData: data.dropLast()))
-        data[3] = 1  // other version
-        XCTAssertNil(SpinTXBroadcast(manufacturerData: data))
+        ride[5] = 0  // no group is valid
+        guard case .ride(let none)? = SpinTXBroadcast(manufacturerData: ride) else { return XCTFail("no ride") }
+        XCTAssertNil(none.unixTime)
+        XCTAssertNil(none.gpsSpeedKmh)
+        XCTAssertNil(none.altitudeM)
+        XCTAssertNil(none.heartRate)
+        status[5] = 0
+        XCTAssertEqual(SpinTXBroadcast(manufacturerData: status),
+                       .status(.init(temperatureC: nil, humidityPct: nil, pressureHpa: nil, battery: nil)))
+
+        XCTAssertNotNil(SpinTXBroadcast(manufacturerData: ride + [0]))  // appended field
+        XCTAssertNil(SpinTXBroadcast(manufacturerData: ride.dropLast()))
+        XCTAssertNil(SpinTXBroadcast(manufacturerData: status.dropLast()))
+        ride[3] = 2  // other version
+        XCTAssertNil(SpinTXBroadcast(manufacturerData: ride))
     }
 
     func testDateMath() {

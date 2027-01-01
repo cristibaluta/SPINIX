@@ -79,14 +79,17 @@ static void handle(const packet_t *p) {
     }
     if (s_bound && same_addr(&p->addr, &s_tx)) {
         int64_t now = hal_now_us();
-        s_values = p->values;
-        s_has_values = true;
+        spinix_broadcast_merge(&s_values, &p->values);
         s_rssi = p->rssi;
-        s_values_at_us = now;
-        if (p->values.flags & SPINIX_BC_F_TIME) {
-            s_has_time = true;
-            s_time_unix_s = p->values.time_unix_s;
-            s_time_at_us = now;
+        // Only ride packets say the values are fresh: they are the ones on air every second
+        if (p->values.type == SPINIX_BC_RIDE) {
+            s_has_values = true;
+            s_values_at_us = now;
+            if (p->values.flags & SPINIX_BC_F_TIME) {
+                s_has_time = true;
+                s_time_unix_s = p->values.time_unix_s;
+                s_time_at_us = now;
+            }
         }
     }
     hal_mutex_unlock(&s_lock);
@@ -133,6 +136,7 @@ void receiver_unbind(void) {
     hal_mutex_lock(&s_lock, HAL_WAIT_FOREVER);
     s_bound = false;
     s_has_values = false;
+    s_values = (spinix_broadcast_t){0};
     hal_mutex_unlock(&s_lock);
 
     APP_LOGI("unbound, searching");

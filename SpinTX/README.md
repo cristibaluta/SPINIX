@@ -71,6 +71,8 @@ now on SpinRX.
 - cd targets/esp32c3
 - idf.py build flash monitor (all at once or 3 separated commands)
 
+Exit the monitor with ctrl+]
+
 Target (esp32c3) and BLE NimBLE come from `sdkconfig.defaults`; components are fetched from `main/idf_component.yml` on the first build. `sdkconfig` is generated and not tracked. After changing options in `idf.py menuconfig`, run `idf.py save-defconfig` and commit `sdkconfig.defaults`.
 
 ## Getting started (nRF52840, Seeed XIAO nRF52840)

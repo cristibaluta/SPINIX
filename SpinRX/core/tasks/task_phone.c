@@ -1,5 +1,6 @@
 #include "task_phone.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "hal_log.h"
@@ -94,7 +95,18 @@ static void handle_link(const msg_t *m) {
     if (link == PHONE_NONE) ancs_reader_reset(&s_reader);
 }
 
+static void log_source(const ancs_source_t *s) {
+    char line[48];
+    int len = snprintf(line, sizeof(line), "%s %s #%lu",
+                       s->event == ANCS_EVENT_REMOVED ? "removed" : "added",
+                       ancs_category_name(s->category), (unsigned long)s->uid);
+    if (len <= 0 || (size_t)len >= sizeof(line)) return;
+    APP_LOGI("ANCS received: %s", line);
+    hal_ble_phone_log(line, (size_t)len);  // the app logs it too
+}
+
 static void handle_source(const ancs_source_t *s) {
+    log_source(s);
     if (s->event == ANCS_EVENT_REMOVED) {
         hal_mutex_lock(&s_lock, HAL_WAIT_FOREVER);
         if (s_state.has_notification && s_shown_uid == s->uid) {

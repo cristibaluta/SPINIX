@@ -20,8 +20,11 @@ final class BroadcastListener: NSObject {
         var name: String?
         var rssi: Int
         var lastSeen: Date
-        var values: SpinTXBroadcast
-        var bytes: [UInt8]
+        /// nil until that packet is heard.
+        var ride: SpinTXBroadcast.Ride?
+        var status: SpinTXBroadcast.Status?
+        var rideBytes: [UInt8] = []
+        var statusBytes: [UInt8] = []
     }
 
     private(set) var bluetoothState = CBManagerState.unknown
@@ -65,13 +68,24 @@ extension BroadcastListener: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
         guard let data = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data,
-              let values = SpinTXBroadcast(manufacturerData: data) else { return }
+              let packet = SpinTXBroadcast(manufacturerData: data) else { return }
         let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name
-        var device = Device(id: peripheral.identifier, name: name, rssi: RSSI.intValue,
-                            lastSeen: Date(), values: values, bytes: Array(data))
-        if let index = devices.firstIndex(where: { $0.id == device.id }) {
-            // The name is in the scan response: not every report has it.
-            device.name = name ?? devices[index].name
+        let index = devices.firstIndex(where: { $0.id == peripheral.identifier })
+        var device = index.map { devices[$0] }
+            ?? Device(id: peripheral.identifier, rssi: 0, lastSeen: Date())
+        // The name is in the scan response: not every report has it.
+        device.name = name ?? device.name
+        device.rssi = RSSI.intValue
+        device.lastSeen = Date()
+        switch packet {
+        case .ride(let ride):
+            device.ride = ride
+            device.rideBytes = Array(data)
+        case .status(let status):
+            device.status = status
+            device.statusBytes = Array(data)
+        }
+        if let index {
             devices[index] = device
         } else {
             devices.append(device)

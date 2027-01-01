@@ -213,9 +213,16 @@ static void update(const rx_state_t *st, const phone_state_t *ph) {
     const char *link = st->link == LINK_SEARCHING ? "SEARCHING"
                      : st->link == LINK_LOST      ? "NO SIGNAL"
                                                   : LV_SYMBOL_BLUETOOTH;
-    char status[24];
-    snprintf(status, sizeof(status), "%s%s", ph->link == PHONE_READY ? LV_SYMBOL_BELL " " : "",
-             link);
+    // SpinTX's battery, with a lightning bolt while it charges
+    char battery[12] = "";
+    if (st->link == LINK_LIVE && (st->values.flags & SPINIX_BC_F_BATTERY)) {
+        snprintf(battery, sizeof(battery), "%s%u%% ",
+                 st->values.battery_state == SPINIX_BC_BATTERY_CHARGING ? LV_SYMBOL_CHARGE : "",
+                 (unsigned)st->values.battery_percent);
+    }
+    char status[32];
+    snprintf(status, sizeof(status), "%s%s%s", ph->link == PHONE_READY ? LV_SYMBOL_BELL " " : "",
+             battery, link);
     for (int i = 0; i < SCREEN_COUNT; i++) {
         set_text(ui.page[i].clock, clock);
         set_text(ui.page[i].status, status);

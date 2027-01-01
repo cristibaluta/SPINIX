@@ -37,6 +37,10 @@ static const ble_uuid128_t spinrx_paired_uuid =
 static const ble_uuid128_t spinrx_version_uuid =
     BLE_UUID128_INIT(0xcf, 0x20, 0x74, 0xe0, 0xd4, 0x93, 0x81, 0x82,
                      0x5b, 0x4c, 0xd3, 0x05, 0x53, 0x14, 0xae, 0x25);
+// ANCS events for the app's log. 25AE1454-05D3-4C5B-8281-93D4E07420CF
+static const ble_uuid128_t spinrx_event_uuid =
+    BLE_UUID128_INIT(0xcf, 0x20, 0x74, 0xe0, 0xd4, 0x93, 0x81, 0x82,
+                     0x5b, 0x4c, 0xd3, 0x05, 0x54, 0x14, 0xae, 0x25);
 // Apple Notification Center Service, from Apple's specification.
 // 7905F431-B5CE-4E99-A40F-4B1E122D00D0
 static const ble_uuid128_t ancs_svc_uuid =
@@ -77,6 +81,19 @@ static int on_version_read(uint16_t conn, uint16_t attr, struct ble_gatt_access_
                : BLE_ATT_ERR_INSUFFICIENT_RES;
 }
 
+static uint16_t s_event_handle;
+static volatile bool s_event_subscribed;
+
+// Notify only, but NimBLE wants an access callback
+static int on_event_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *ctxt,
+                           void *arg) {
+    (void)conn;
+    (void)attr;
+    (void)ctxt;
+    (void)arg;
+    return BLE_ATT_ERR_UNLIKELY;
+}
+
 static const struct ble_gatt_chr_def s_spinrx_chrs[] = {
     {
         .uuid = &spinrx_paired_uuid.u,
@@ -87,6 +104,12 @@ static const struct ble_gatt_chr_def s_spinrx_chrs[] = {
         .uuid = &spinrx_version_uuid.u,
         .access_cb = on_version_read,
         .flags = BLE_GATT_CHR_F_READ,
+    },
+    {
+        .uuid = &spinrx_event_uuid.u,
+        .access_cb = on_event_access,
+        .flags = BLE_GATT_CHR_F_NOTIFY,
+        .val_handle = &s_event_handle,
     },
     {0},
 };
@@ -333,6 +356,19 @@ int hal_ble_ancs_command(const uint8_t *data, size_t len) {
     return rc == 0 ? HAL_OK : HAL_ERR_IO;
 }
 
+int hal_ble_phone_log(const char *text, size_t len) {
+    if (text == NULL || len == 0 || len > BLE_ATT_ATTR_MAX_LEN) return HAL_ERR_INVALID;
+    uint16_t conn = s_conn;
+    // Only on the link ANCS came from, which is encrypted
+    if (conn == BLE_HS_CONN_HANDLE_NONE || !s_ancs.ready || !s_event_subscribed) {
+        return HAL_ERR_NODEV;
+    }
+    struct os_mbuf *om = ble_hs_mbuf_from_flat(text, (uint16_t)len);
+    if (om == NULL) return HAL_ERR_NO_SPACE;
+    int rc = ble_gatts_notify_custom(conn, s_event_handle, om);  // consumes om
+    return rc == 0 ? HAL_OK : HAL_ERR_IO;
+}
+
 // --- GAP events -------------------------------------------------------------
 
 static void on_notify(const struct ble_gap_event *event) {
@@ -385,6 +421,7 @@ static int on_gap_event(struct ble_gap_event *event, void *arg) {
         APP_LOGI("phone disconnected (0x%x)", event->disconnect.reason);
         s_conn = BLE_HS_CONN_HANDLE_NONE;
         s_ancs.ready = false;
+        s_event_subscribed = false;
         s_cb->on_phone(HAL_BLE_PHONE_DISCONNECTED, 0);
         advertise();
         break;
@@ -427,6 +464,11 @@ static int on_gap_event(struct ble_gap_event *event, void *arg) {
     }
     case BLE_GAP_EVENT_NOTIFY_RX:
         on_notify(event);
+        break;
+    case BLE_GAP_EVENT_SUBSCRIBE:
+        if (event->subscribe.attr_handle == s_event_handle) {
+            s_event_subscribed = event->subscribe.cur_notify;
+        }
         break;
     default:
         break;

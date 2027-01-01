@@ -42,6 +42,8 @@ final class SpinRXConnection: NSObject {
     private static let pairedUUID = CBUUID(string: "25AE1452-05D3-4C5B-8281-93D4E07420CF")
     /// Firmware version, text.
     private static let versionUUID = CBUUID(string: "25AE1453-05D3-4C5B-8281-93D4E07420CF")
+    /// Notifies a line per notification SpinRX got from ANCS, for the log.
+    private static let eventUUID = CBUUID(string: "25AE1454-05D3-4C5B-8281-93D4E07420CF")
     private static let restoreID = "SpinRX"
     private static let savedIDKey = "spinrx.peripheral"
 
@@ -211,7 +213,7 @@ extension SpinRXConnection: CBPeripheralDelegate {
             return
         }
         log("Discover characteristics")
-        peripheral.discoverCharacteristics([Self.pairedUUID, Self.versionUUID], for: service)
+        peripheral.discoverCharacteristics([Self.pairedUUID, Self.versionUUID, Self.eventUUID], for: service)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
@@ -219,6 +221,10 @@ extension SpinRXConnection: CBPeripheralDelegate {
         if let version = characteristics.first(where: { $0.uuid == Self.versionUUID }) {
             log("Read firmware version")
             peripheral.readValue(for: version)
+        }
+        if let event = characteristics.first(where: { $0.uuid == Self.eventUUID }) {
+            log("Subscribe to ANCS events")
+            peripheral.setNotifyValue(true, for: event)
         }
         guard state == .pairing else { return }
         guard let paired = characteristics.first(where: { $0.uuid == Self.pairedUUID }) else {
@@ -231,6 +237,14 @@ extension SpinRXConnection: CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        if characteristic.uuid == Self.eventUUID {
+            if error == nil, let data = characteristic.value {
+                log("ANCS received: \(String(decoding: data, as: UTF8.self))")
+            } else {
+                log("ANCS event failed", error: error)
+            }
+            return
+        }
         if characteristic.uuid == Self.versionUUID {
             if error == nil, let data = characteristic.value {
                 firmwareVersion = String(decoding: data, as: UTF8.self)

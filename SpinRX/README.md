@@ -29,8 +29,11 @@ GPIO 2, 8 and 9 are strapping pins read at reset: don't connect anything that pu
 them low at power-on. Avoid GPIO 18/19 (USB) and 20/21 (serial console).
 
 ## How it gets the values
-SpinTX broadcasts its live values once per second in a normal BLE advertisement
-(no connection, no pairing). SpinRX only listens. The format is in
+SpinTX broadcasts its values in a normal BLE advertisement (no connection, no
+pairing): the ride values (speed, cadence, distance, ...) are updated every second,
+and every 30 s one second goes to the slowly changing ones (temperature, humidity,
+pressure, SpinTX battery). So those, and the battery in the status bar, can take up
+to 30 s to show. SpinRX only listens. The format is in
 [../shared/spinix_broadcast.h](../shared/spinix_broadcast.h), shared by both projects.
 The phone app keeps working: SpinTX still advertises to it separately.
 
@@ -58,6 +61,8 @@ phone can be connected to SpinTX and SpinRX at the same time.
   connects are not shown.
 - The fonts only have ASCII: accents are dropped (ș → s), emoji are left out.
 - The status bar shows a bell while notifications are coming in.
+- Each notification received is logged (category and id, not the text) on SpinRX's
+  console, and in the app's debug log while the app is connected.
 - iPhone only (ANCS is Apple's). Android would need its own app-side forwarding.
 
 BLE details: SpinRX advertises as `spn-r`, connectable, with its service
@@ -97,6 +102,8 @@ cd targets/esp32c3
 idf.py build
 idf.py flash monitor
 ```
+
+Exit the monitor with ctrl+]
 
 Host test:
 ```

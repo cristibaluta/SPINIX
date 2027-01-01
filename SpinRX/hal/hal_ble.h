@@ -7,9 +7,11 @@
 //  - peripheral: advertises as `name` for the phone app, one connection at a time.
 //    The link is always encrypted: the first time it is paired with a passkey that
 //    SpinRX shows and the user types on the phone; the bond is kept across restarts.
-//    GATT: service 25AE1451-05D3-4C5B-8281-93D4E07420CF with two characteristics:
+//    GATT: service 25AE1451-05D3-4C5B-8281-93D4E07420CF with three characteristics:
 //    25AE1452-..., readable only once paired (value 1): the app reads it to confirm;
-//    25AE1453-..., the firmware version as text, e.g. "1.0".
+//    25AE1453-..., the firmware version as text, e.g. "1.0";
+//    25AE1454-..., notifies a line of text per ANCS event, for the app's log (category
+//    and id only, never the notification's text).
 //  - ANCS client: on an encrypted link, subscribes to the iPhone's Apple Notification
 //    Center Service and passes its raw data on (parsed in core/ancs.h)
 // All callbacks run in the BLE stack's context: copy what you need and return quickly.
@@ -45,3 +47,7 @@ int hal_ble_start(const char *name, const char *firmware_version, const hal_ble_
 // Writes a command to the ANCS Control Point (after HAL_BLE_PHONE_ANCS_READY).
 // HAL_ERR_NODEV when there is no ANCS link. Any task.
 int hal_ble_ancs_command(const uint8_t *data, size_t len);
+
+// Sends a line of text to the app on the phone, for its log (25AE1454-...).
+// HAL_ERR_NODEV when the app isn't subscribed. Any task.
+int hal_ble_phone_log(const char *text, size_t len);
