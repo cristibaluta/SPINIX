@@ -1,6 +1,6 @@
 /// Values carried by SpinTX track lines (SpinTX core/track_line.h), one line per second:
 ///
-///     T1798365600 X21.22571 Y45.75372 Z92.4 V18.3 S18.1 C82 E21.4 H48 P1013.2
+///     T1798365600 X21.22571 Y45.75372 Z92.4 V18.3 S18.1 C82 E21.4 H48 P1013.2 B87
 ///     T1798365601 X21.22590 Y45.75380 V18.6 S18.4
 ///     T1798365602 X- Y- Z- V-
 ///
@@ -19,6 +19,8 @@ public struct BikeValues: Equatable, Sendable {
     public var temperatureC: Double?
     public var humidityPct: Int?
     public var pressureHpa: Double?
+    /// Battery of SpinTX. Its charging state comes separately, see `SpinTXBattery`.
+    public var batteryPct: Int?
 
     public init() {}
 
@@ -47,6 +49,7 @@ public struct BikeValues: Equatable, Sendable {
                 case "E": Self.set(&temperatureC, text, unavailable)
                 case "H": Self.set(&humidityPct, text, unavailable)
                 case "P": Self.set(&pressureHpa, text, unavailable)
+                case "B": Self.set(&batteryPct, text, unavailable)
                 default: break
             }
         }

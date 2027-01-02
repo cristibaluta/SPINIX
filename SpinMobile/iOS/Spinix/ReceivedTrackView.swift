@@ -62,6 +62,7 @@ struct ReceivedTrackView: View {
         Column(title: "Temp °C", width: 60) { format($0.temperatureC, digits: 1) },
         Column(title: "Hum %", width: 50) { $0.humidityPct.map(String.init) ?? "–" },
         Column(title: "hPa", width: 70) { format($0.pressureHpa, digits: 1) },
+        Column(title: "Batt %", width: 50) { $0.batteryPct.map(String.init) ?? "–" },
     ]
 
     private static let numberWidth: CGFloat = 56
@@ -150,7 +151,7 @@ struct ReceivedTrackView: View {
 
 #Preview {
     ReceivedTrackView(track: ReceivedTrack(text: """
-        T1798365600 X21.22571 Y45.75372 Z92.4 V18.3 S18.1 C82 E21.4 H48 P1013.2
+        T1798365600 X21.22571 Y45.75372 Z92.4 V18.3 S18.1 C82 E21.4 H48 P1013.2 B87
         T1798365601 X21.22590 Y45.75380 V18.6 S18.4
         T1798365602 X- Y- Z- V-
         E21.5 H47 P1013.1

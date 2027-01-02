@@ -1,6 +1,6 @@
 /// FIT (Garmin's binary activity format) export of a ride, holding everything SpinTX
-/// records. What FIT has no field for (humidity, wheel speed, tenths of a degree) goes in
-/// developer fields, which Strava and others skip.
+/// records. What FIT has no field for (humidity, wheel speed, tenths of a degree, SpinTX
+/// battery) goes in developer fields, which Strava and others skip.
 public enum FIT {
     /// Unix time of the FIT epoch, 1989-12-31T00:00:00Z.
     static let epoch: Int64 = 631_065_600
@@ -15,6 +15,7 @@ public enum FIT {
         let hasTemperature = points.contains { $0.temperatureC != nil }
         let hasHumidity = points.contains { $0.humidityPct != nil }
         let hasPressure = points.contains { $0.pressureHpa != nil }
+        let hasBattery = points.contains { $0.batteryPct != nil }
 
         let start = timestamp(stats.startTime)
         let end = timestamp(stats.endTime)
@@ -32,6 +33,7 @@ public enum FIT {
         if hasHumidity { developerFields.append((Developer.humidity, Base.uint8, "humidity", "%")) }
         if hasWheelSpeed { developerFields.append((Developer.wheelSpeed, Base.float32, "wheel_speed", "m/s")) }
         if hasTemperature { developerFields.append((Developer.temperature, Base.float32, "temperature_precise", "C")) }
+        if hasBattery { developerFields.append((Developer.battery, Base.uint8, "spintx_battery", "%")) }
         if !developerFields.isEmpty {
             // developer_data_id, then a field_description for each field
             writer.message(1, 207, [
@@ -95,6 +97,8 @@ public enum FIT {
                         Field(field.number, field.type, point.humidityPct.flatMap { UInt8(exactly: $0) })
                     case Developer.wheelSpeed:
                         Field(field.number, field.type, point.wheelSpeedKmh.map { Float($0 / 3.6).bitPattern })
+                    case Developer.battery:
+                        Field(field.number, field.type, point.batteryPct.flatMap { UInt8(exactly: $0) })
                     default:
                         Field(field.number, field.type, point.temperatureC.map { Float($0).bitPattern })
                     }
@@ -151,6 +155,7 @@ public enum FIT {
         static let humidity: UInt8 = 0
         static let wheelSpeed: UInt8 = 1
         static let temperature: UInt8 = 2
+        static let battery: UInt8 = 3
     }
 
     /// CRC-16 of the file header and of the whole file.

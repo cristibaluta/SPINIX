@@ -15,15 +15,16 @@
 //   Y  latitude, deg (5 decimals)     E  temperature, deg C (1 decimal)
 //   Z  altitude, m (1 decimal)        H  humidity, % (integer)
 //   V  GPS speed, km/h (1 decimal)    P  pressure, hPa (1 decimal)
+//                                     B  SpinTX battery, % (integer)
 //
-//   T1798365600 X21.22571 Y45.75372 Z92.4 V18.3 S18.1 C82 E21.4 H48 P1013.2
+//   T1798365600 X21.22571 Y45.75372 Z92.4 V18.3 S18.1 C82 E21.4 H48 P1013.2 B87
 //   T1798365601 X21.22590 Y45.75380 V18.6 S18.4
 //   T1798365602 X- Y- Z- V-
 //
 // After track_line_reset() the next line has every letter, so a reader can start
 // there (first line after boot, first live line after the phone subscribes).
 
-#define TRACK_LINE_FIELDS 10
+#define TRACK_LINE_FIELDS 11
 #define TRACK_LINE_MAX 128  // longest line, '\n' included
 
 typedef struct {
