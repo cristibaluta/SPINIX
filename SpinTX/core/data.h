@@ -38,6 +38,9 @@ typedef struct {
     bool battery_valid;
     uint8_t battery_percent;
     battery_state_t battery_state;
+    // task_compass; degrees clockwise from magnetic north, 0-359
+    bool heading_valid;
+    uint16_t heading_deg;
 } bike_data_t;
 
 typedef enum {
@@ -68,6 +71,8 @@ void data_add_distance(float meters);
 void data_set_climb(float ascent_m, float descent_m);
 void data_set_battery(uint8_t percent, battery_state_t state);
 void data_clear_battery(void);
+void data_set_heading(uint16_t heading_deg);
+void data_clear_heading(void);
 
 // Returns a copy of the data
 bike_data_t data_get_snapshot(void);

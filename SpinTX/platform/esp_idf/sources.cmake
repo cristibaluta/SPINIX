@@ -9,6 +9,8 @@ set(PLATFORM_SRCS
     ${PLATFORM_DIR}/hal_ble.c
     ${PLATFORM_DIR}/hal_os.c
     ${PLATFORM_DIR}/hal_gpio.c
+    ${PLATFORM_DIR}/hal_i2c.c
+    ${PLATFORM_DIR}/hal_power.c
     ${PLATFORM_DIR}/hal_uart.c
     ${PLATFORM_DIR}/hal_kv.c
     ${PLATFORM_DIR}/hal_fs.c

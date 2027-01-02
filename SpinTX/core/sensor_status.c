@@ -11,6 +11,7 @@ static const char *const s_names[SENSOR_STATUS_COUNT] = {
     [SENSOR_STATUS_ENV] = "temperature/humidity",
     [SENSOR_STATUS_BARO] = "pressure",
     [SENSOR_STATUS_GPS] = "GPS",
+    [SENSOR_STATUS_MAG] = "magnetometer",
 };
 
 void sensor_status_report(sensor_status_id_t id, bool ok) {

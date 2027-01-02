@@ -63,6 +63,7 @@ struct ReceivedTrackView: View {
         Column(title: "Hum %", width: 50) { $0.humidityPct.map(String.init) ?? "–" },
         Column(title: "hPa", width: 70) { format($0.pressureHpa, digits: 1) },
         Column(title: "Batt %", width: 50) { $0.batteryPct.map(String.init) ?? "–" },
+        Column(title: "Head °", width: 50) { $0.headingDeg.map(String.init) ?? "–" },
     ]
 
     private static let numberWidth: CGFloat = 56

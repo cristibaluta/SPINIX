@@ -67,6 +67,10 @@ static void on_conn(hal_ble_conn_t conn, bool connected) {
     rgb_led_phone_connected(s_connected);
 }
 
+bool ble_phone_connected(void) {
+    return s_connected;
+}
+
 // Sends the current values as one track line. The first line after the phone
 // subscribes, or after a failed send, has every value.
 static void send_live(void) {

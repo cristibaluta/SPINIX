@@ -10,7 +10,12 @@ APP_LOG_MODULE(sensors);
 // The target's devicetree overlay names the sensors with aliases. A board without the
 // alias gets NULL here, the same as a sensor that is declared but not connected.
 static const struct device *const env_dev = DEVICE_DT_GET_OR_NULL(DT_ALIAS(env_sensor));
-static const struct device *const baro_dev = DEVICE_DT_GET_OR_NULL(DT_ALIAS(baro_sensor));
+// DPS310 on the GPS module first, the BMP280 of the AHT20+BMP280 board if it's missing
+static const struct device *const baro_devs[] = {
+    DEVICE_DT_GET_OR_NULL(DT_ALIAS(baro_sensor)),
+    DEVICE_DT_GET_OR_NULL(DT_ALIAS(baro_sensor_alt)),
+};
+static const struct device *baro_dev;  // the one in use
 
 static uint32_t present;
 
@@ -36,8 +41,14 @@ uint32_t sensors_init(void)
     if (probe(env_dev, "temperature/humidity")) {
         present |= SENSOR_ENV;
     }
-    if (probe(baro_dev, "barometer")) {
-        present |= SENSOR_BARO;
+    for (size_t i = 0; i < ARRAY_SIZE(baro_devs) && !(present & SENSOR_BARO); i++) {
+        if (baro_devs[i] != NULL && probe(baro_devs[i], "barometer")) {
+            baro_dev = baro_devs[i];
+            present |= SENSOR_BARO;
+        }
+    }
+    if (!(present & SENSOR_BARO)) {
+        APP_LOGW("barometer: none found, disabled");
     }
     return present;
 }

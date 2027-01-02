@@ -10,43 +10,70 @@
 
 APP_LOG_MODULE(hal_fs);
 
-// LittleFS on the `lfs_partition` declared by the target overlay (on the XIAO: the 2 MB
-// QSPI flash). File handles are indexes into a small table of open files.
+// LittleFS on the external W25Q128 (`lfs_ext_partition` of the target overlay) when it
+// answers, else on the XIAO's own 2 MB QSPI flash (`lfs_partition`). Only one is
+// mounted, at the same mount point. File handles are indexes into a small table of
+// open files.
 #define MOUNT_POINT "/lfs"
 #define MAX_FILES   2
 #define MAX_PATH    64
 
+typedef struct {
+    struct fs_mount_t mount;
+    const char *name;
+} volume_t;
+
+#if PARTITION_EXISTS(lfs_ext_partition)
+FS_LITTLEFS_DECLARE_DEFAULT_CONFIG(lfs_ext_data);
+#endif
 #if PARTITION_EXISTS(lfs_partition)
 FS_LITTLEFS_DECLARE_DEFAULT_CONFIG(lfs_data);
-static struct fs_mount_t mount = {
-    .type = FS_LITTLEFS,
-    .fs_data = &lfs_data,
-    .storage_dev = (void *)PARTITION_ID(lfs_partition),
-    .mnt_point = MOUNT_POINT,
-};
 #endif
+
+// In order of preference
+static volume_t volumes[] = {
+#if PARTITION_EXISTS(lfs_ext_partition)
+    {
+        .mount = {.type = FS_LITTLEFS, .fs_data = &lfs_ext_data,
+                  .storage_dev = (void *)PARTITION_ID(lfs_ext_partition), .mnt_point = MOUNT_POINT},
+        .name = "external flash",
+    },
+#endif
+#if PARTITION_EXISTS(lfs_partition)
+    {
+        .mount = {.type = FS_LITTLEFS, .fs_data = &lfs_data,
+                  .storage_dev = (void *)PARTITION_ID(lfs_partition), .mnt_point = MOUNT_POINT},
+        .name = "on-board flash",
+    },
+#endif
+};
 
 static struct fs_file_t files[MAX_FILES];
 static bool file_used[MAX_FILES];
 static K_MUTEX_DEFINE(files_lock);
+static bool mounted;
 
 int hal_fs_init(void) {
-#if PARTITION_EXISTS(lfs_partition)
-    // Formats the partition if it holds no valid LittleFS.
-    int err = fs_mount(&mount);
-    if (err == -EBUSY) return HAL_OK;  // already mounted
-    if (err != 0) {
-        APP_LOGE("LittleFS mount failed (%d)", err);
-        return err == -ENODEV ? HAL_ERR_NODEV : HAL_ERR_IO;
+    if (mounted) return HAL_OK;
+    int result = HAL_ERR_NODEV;
+    for (size_t i = 0; i < ARRAY_SIZE(volumes); i++) {
+        // Formats the partition if it holds no valid LittleFS. A flash chip that
+        // doesn't answer gives -ENODEV.
+        int err = fs_mount(&volumes[i].mount);
+        if (err != 0) {
+            APP_LOGW("%s: LittleFS mount failed (%d)", volumes[i].name, err);
+            if (err != -ENODEV) result = HAL_ERR_IO;
+            continue;
+        }
+        mounted = true;
+        uint32_t total = 0, used = 0;
+        if (hal_fs_info(&total, &used) == HAL_OK) {
+            APP_LOGI("LittleFS on %s: %u KB total, %u KB used", volumes[i].name, total / 1024,
+                     used / 1024);
+        }
+        return HAL_OK;
     }
-    uint32_t total = 0, used = 0;
-    if (hal_fs_info(&total, &used) == HAL_OK) {
-        APP_LOGI("LittleFS mounted: %u KB total, %u KB used", total / 1024, used / 1024);
-    }
-    return HAL_OK;
-#else
-    return HAL_ERR_NODEV;
-#endif
+    return result;
 }
 
 static struct fs_file_t *get_file(int file) {

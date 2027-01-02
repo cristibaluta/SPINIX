@@ -72,3 +72,31 @@ int hal_uart_read(hal_uart_t uart, uint8_t *buf, size_t len, uint32_t timeout_ms
         if (k_sem_take(&port->rx_ready, sys_timepoint_timeout(end)) != 0) return 0;
     }
 }
+
+int hal_uart_set_baud(hal_uart_t uart, uint32_t baud) {
+    if ((unsigned)uart >= HAL_UART_COUNT) return HAL_ERR_INVALID;
+    uart_port_t *port = &ports[uart];
+    if (!port->open) return HAL_ERR_INVALID;
+
+    struct uart_config cfg;
+    if (uart_config_get(port->dev, &cfg) != 0) return HAL_ERR_IO;
+    cfg.baudrate = baud;
+    uart_irq_rx_disable(port->dev);
+    int err = uart_configure(port->dev, &cfg);
+    K_SPINLOCK(&port->lock) {
+        ring_buf_reset(&port->rx);
+    }
+    uart_irq_rx_enable(port->dev);
+    return err == 0 ? HAL_OK : HAL_ERR_INVALID;
+}
+
+int hal_uart_write(hal_uart_t uart, const uint8_t *data, size_t len) {
+    if ((unsigned)uart >= HAL_UART_COUNT || data == NULL) return HAL_ERR_INVALID;
+    uart_port_t *port = &ports[uart];
+    if (!port->open) return HAL_ERR_INVALID;
+
+    for (size_t i = 0; i < len; i++) {
+        uart_poll_out(port->dev, data[i]);
+    }
+    return HAL_OK;
+}

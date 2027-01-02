@@ -16,6 +16,7 @@ public enum FIT {
         let hasHumidity = points.contains { $0.humidityPct != nil }
         let hasPressure = points.contains { $0.pressureHpa != nil }
         let hasBattery = points.contains { $0.batteryPct != nil }
+        let hasHeading = points.contains { $0.headingDeg != nil }
 
         let start = timestamp(stats.startTime)
         let end = timestamp(stats.endTime)
@@ -34,6 +35,7 @@ public enum FIT {
         if hasWheelSpeed { developerFields.append((Developer.wheelSpeed, Base.float32, "wheel_speed", "m/s")) }
         if hasTemperature { developerFields.append((Developer.temperature, Base.float32, "temperature_precise", "C")) }
         if hasBattery { developerFields.append((Developer.battery, Base.uint8, "spintx_battery", "%")) }
+        if hasHeading { developerFields.append((Developer.heading, Base.uint16, "heading", "deg")) }
         if !developerFields.isEmpty {
             // developer_data_id, then a field_description for each field
             writer.message(1, 207, [
@@ -99,6 +101,8 @@ public enum FIT {
                         Field(field.number, field.type, point.wheelSpeedKmh.map { Float($0 / 3.6).bitPattern })
                     case Developer.battery:
                         Field(field.number, field.type, point.batteryPct.flatMap { UInt8(exactly: $0) })
+                    case Developer.heading:
+                        Field(field.number, field.type, point.headingDeg.flatMap { UInt16(exactly: $0) })
                     default:
                         Field(field.number, field.type, point.temperatureC.map { Float($0).bitPattern })
                     }
@@ -156,6 +160,7 @@ public enum FIT {
         static let wheelSpeed: UInt8 = 1
         static let temperature: UInt8 = 2
         static let battery: UInt8 = 3
+        static let heading: UInt8 = 4
     }
 
     /// CRC-16 of the file header and of the whole file.

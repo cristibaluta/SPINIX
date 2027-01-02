@@ -43,6 +43,16 @@ int storage_clear_track(void) {
     return err;
 }
 
+void storage_stop(void) {
+    if (hal_mutex_lock(&s_lock, CLEAR_WAIT_MS) != HAL_OK) return;
+    if (s_file >= 0) {
+        hal_fs_close(s_file);
+        s_file = -1;
+        APP_LOGI("recording stopped");
+    }
+    hal_mutex_unlock(&s_lock);
+}
+
 // Appends one line. Called with s_lock held.
 static void record(const bike_data_t *d) {
     if (s_file < 0) return;

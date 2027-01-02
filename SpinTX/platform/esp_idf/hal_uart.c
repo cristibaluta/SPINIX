@@ -43,3 +43,18 @@ int hal_uart_read(hal_uart_t uart, uint8_t *buf, size_t len, uint32_t timeout_ms
     }
     return n;
 }
+
+int hal_uart_set_baud(hal_uart_t uart, uint32_t baud) {
+    if ((unsigned)uart >= HAL_UART_COUNT) return HAL_ERR_INVALID;
+    int port = board_uarts[uart].port;
+    if (uart_set_baudrate(port, baud) != ESP_OK) return HAL_ERR_IO;
+    uart_flush_input(port);
+    return HAL_OK;
+}
+
+int hal_uart_write(hal_uart_t uart, const uint8_t *data, size_t len) {
+    if ((unsigned)uart >= HAL_UART_COUNT || data == NULL) return HAL_ERR_INVALID;
+    const board_uart_t *b = &board_uarts[uart];
+    if (b->tx_gpio < 0) return HAL_ERR_NODEV;
+    return uart_write_bytes(b->port, data, len) == (int)len ? HAL_OK : HAL_ERR_IO;
+}

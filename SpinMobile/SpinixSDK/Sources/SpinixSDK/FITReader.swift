@@ -107,6 +107,7 @@ extension FIT {
         point.pressureHpa = valid(values[91]).map { rounded(Double($0) / 100, 10) }
         point.humidityPct = valid(developer[Developer.humidity], 0xFF).map { Int($0) }
         point.batteryPct = valid(developer[Developer.battery], 0xFF).map { Int($0) }
+        point.headingDeg = valid(developer[Developer.heading], 0xFFFF).map { Int($0) }
         point.wheelSpeedKmh = valid(developer[Developer.wheelSpeed]).map { rounded(float($0) * 3.6, 10) }
         return point
     }

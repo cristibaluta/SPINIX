@@ -6,8 +6,9 @@ final class SpinixSDKTests: XCTestCase {
     // Examples from SpinTX core/track_line.h
     func testLiveLines() {
         var v = BikeValues()
-        v.apply(line: "T1798365600 X21.22571 Y45.75372 Z92.4 V18.3 S18.1 C82 E21.4 H48 P1013.2 B87")
+        v.apply(line: "T1798365600 X21.22571 Y45.75372 Z92.4 V18.3 S18.1 C82 E21.4 H48 P1013.2 B87 D274")
         XCTAssertEqual(v.batteryPct, 87)
+        XCTAssertEqual(v.headingDeg, 274)
         XCTAssertEqual(v.unixTime, 1_798_365_600)
         XCTAssertEqual(v.longitudeDeg, 21.22571)
         XCTAssertEqual(v.latitudeDeg, 45.75372)
@@ -238,7 +239,7 @@ final class SpinixSDKTests: XCTestCase {
             [
                 TrackPoint(unixTime: 1_798_365_600, latitudeDeg: 45.75372, longitudeDeg: 21.22571, altitudeM: 92.4,
                            gpsSpeedKmh: 18.1, wheelSpeedKmh: 17.9, cadenceRpm: 80, temperatureC: 21.4,
-                           humidityPct: 48, pressureHpa: 1013.2, batteryPct: 87),
+                           humidityPct: 48, pressureHpa: 1013.2, batteryPct: 87, headingDeg: 274),
                 TrackPoint(unixTime: 1_798_365_601, latitudeDeg: 45.7538, longitudeDeg: 21.2259, cadenceRpm: 0),
             ],
             [TrackPoint(unixTime: 1_798_365_700, latitudeDeg: -0.5, longitudeDeg: -1.25, altitudeM: -3,

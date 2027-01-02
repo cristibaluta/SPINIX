@@ -7,6 +7,7 @@ typedef enum {
     SENSOR_STATUS_ENV,   // temperature + humidity (task_weather)
     SENSOR_STATUS_BARO,  // pressure (task_weather)
     SENSOR_STATUS_GPS,   // NMEA data within the first seconds (task_gps)
+    SENSOR_STATUS_MAG,   // magnetometer of the GPS module (task_compass)
     SENSOR_STATUS_COUNT,
 } sensor_status_id_t;
 

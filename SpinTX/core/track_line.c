@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-enum { F_T, F_X, F_Y, F_Z, F_V, F_S, F_C, F_E, F_H, F_P, F_B };
+enum { F_T, F_X, F_Y, F_Z, F_V, F_S, F_C, F_E, F_H, F_P, F_B, F_D };
 
 static const struct {
     char letter;
@@ -10,7 +10,7 @@ static const struct {
 } fields[TRACK_LINE_FIELDS] = {
     [F_T] = {'T', 0}, [F_X] = {'X', 5}, [F_Y] = {'Y', 5}, [F_Z] = {'Z', 1}, [F_V] = {'V', 1},
     [F_S] = {'S', 1}, [F_C] = {'C', 0}, [F_E] = {'E', 1}, [F_H] = {'H', 0}, [F_P] = {'P', 1},
-    [F_B] = {'B', 0},
+    [F_B] = {'B', 0}, [F_D] = {'D', 0},
 };
 
 typedef struct {
@@ -76,6 +76,8 @@ size_t track_line_encode(track_line_t *line, const bike_data_t *d, char *buf, si
     value[F_P] = scaled(d->pressure_hpa, fields[F_P].decimals);
     present[F_B] = d->battery_valid;
     value[F_B] = d->battery_percent;
+    present[F_D] = d->heading_valid;
+    value[F_D] = d->heading_deg;
 
     out_t o = {.buf = buf, .size = size};
     for (int i = 0; i < TRACK_LINE_FIELDS; i++) {

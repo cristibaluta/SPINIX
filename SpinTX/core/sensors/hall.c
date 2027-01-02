@@ -5,9 +5,7 @@
 
 APP_LOG_MODULE(hall);
 
-static void HAL_ISR_ATTR hall_isr(hal_pin_t pin, void *ctx) {
-    (void)pin;
-    hall_sensor_t *sensor = ctx;
+void HAL_ISR_ATTR hall_sensor_pulse(hall_sensor_t *sensor) {
     int64_t now = hal_now_us();
     // 64-bit reads/writes are not atomic on a 32-bit CPU, so the ISR and the task
     // must not access the timestamps at the same time.
@@ -20,11 +18,25 @@ static void HAL_ISR_ATTR hall_isr(hal_pin_t pin, void *ctx) {
     hal_critical_exit(key);
 }
 
-bool hall_sensor_init(hall_sensor_t *sensor, hal_pin_t pin) {
+static void HAL_ISR_ATTR hall_isr(hal_pin_t pin, void *ctx) {
+    (void)pin;
+    hall_sensor_pulse(ctx);
+}
+
+static void reset(hall_sensor_t *sensor) {
     sensor->last_pulse_time = 0;
     sensor->interval_us = 0;
     sensor->pulses = 0;
     sensor->enabled = false;
+}
+
+void hall_sensor_init_polled(hall_sensor_t *sensor) {
+    reset(sensor);
+    sensor->enabled = true;
+}
+
+bool hall_sensor_init(hall_sensor_t *sensor, hal_pin_t pin) {
+    reset(sensor);
 
     int err = hal_gpio_input_init(pin);
     if (err == HAL_OK) {

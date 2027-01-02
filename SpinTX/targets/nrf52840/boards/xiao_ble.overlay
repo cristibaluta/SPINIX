@@ -1,19 +1,27 @@
-/* SpinTX board data for the Seeed XIAO nRF52840 (and the Sense variant).
+/* SpinTX board data for the Seeed XIAO nRF52840 Sense Plus (also builds for the
+ * Sense, Plus and plain XIAO nRF52840). Wiring: docs/schematic.md.
  *
  * XIAO pins:
- *   D0  wheel hall sensor   (to GND when the magnet passes; internal pull-up)
- *   D1  crank hall sensor   (same)
+ *   D0  wheel hall sensor   (A3144 OUT, to GND when the magnet passes; internal pull-up)
+ *   D1  crank hall sensor   (same; cadence fallback when there is no VL6180X)
  *   D2  button              (to GND when pressed; internal pull-up)
- *   D4  I2C SDA, D5 I2C SCL (AHT20 @0x38, DPS310 @0x76)
- *   D7  UART RX <- GPS TX, 9600 baud (D6 = UART TX, not connected)
+ *   D3  W25Q128 /CS
+ *   D4  I2C SDA, D5 I2C SCL (AHT20 @0x38, BMP280 @0x77, VL6180X @0x29,
+ *                            GPS module: DPS310 @0x76, QMC5883L @0x0D)
+ *   D6  UART TX -> GPS RX, D7 UART RX <- GPS TX (baud rate found at boot)
+ *   D8  SPI SCK, D9 MISO, D10 MOSI (W25Q128)
+ *   D11 (P0.15, Plus only) 3V3_SW enable: low switches on the P-MOSFET that powers
+ *       every external part
  * Everything is optional: a missing sensor or GPS is reported at boot and skipped.
  * On board (nothing to wire): battery voltage on P0.31 (AIN7) through a 1M/510k
- * divider enabled by P0.14 low, and the charger's status on P0.17 (low = charging).
+ * divider enabled by P0.14 low, the charger's status on P0.17 (low = charging), and on
+ * the Sense the LSM6DS3TR-C IMU (I2C0, INT1 on P0.11) that wakes SpinTX from deep sleep.
  * P0.14 must stay low: high while charging can damage P0.31.
  * To move a signal, change its pin here; the app code doesn't change.
  */
 
 #include <zephyr/dt-bindings/adc/nrf-saadc.h>
+#include <zephyr/dt-bindings/i2c/i2c.h>
 
 / {
 	aliases {
@@ -22,10 +30,23 @@
 		sw0 = &button;
 		/* presence-sensor = &presence_sensor;  LD2410C OUT, not wired yet */
 		gps-uart = &xiao_serial;
+		sensor-i2c = &xiao_i2c;
 		env-sensor = &aht20;
 		baro-sensor = &dps310;
+		baro-sensor-alt = &bmp280;
 		battery-sensor = &vbatt;
 		charge-status = &charge_status;
+	};
+
+	/* 3V3_SW. Switched on at boot; hal_power.c switches it off before deep sleep. On
+	 * a board without D11 (not a Plus) leave the pin unconnected and power the parts
+	 * from 3V3 directly.
+	 */
+	periph_power: periph-power {
+		compatible = "regulator-fixed";
+		regulator-name = "3V3_SW";
+		enable-gpios = <&gpio0 15 GPIO_ACTIVE_LOW>;
+		regulator-boot-on;
 	};
 
 	vbatt: vbatt {
@@ -79,19 +100,52 @@
 
 &xiao_i2c {
 	status = "okay";
+	clock-frequency = <I2C_BITRATE_FAST>;
 
 	aht20: aht20@38 {
 		compatible = "aosong,aht20";
 		reg = <0x38>;
 	};
 
+	/* On the GPS module */
 	dps310: dps310@76 {
 		compatible = "infineon,dps310";
 		reg = <0x76>;
 	};
+
+	/* On the AHT20+BMP280 board; used when the DPS310 doesn't answer */
+	bmp280: bmp280@77 {
+		compatible = "bosch,bme280";
+		reg = <0x77>;
+	};
 };
 
-/* Track recording: LittleFS on the whole 2 MB QSPI flash. */
+/* Track recording on the external W25Q128 (16 MB) when it answers ... */
+&xiao_spi {
+	status = "okay";
+	cs-gpios = <&xiao_d 3 GPIO_ACTIVE_LOW>;
+
+	w25q128: w25q128@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <8000000>;
+		jedec-id = [ef 40 18];
+		size = <0x8000000>;  /* bits */
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			lfs_ext_partition: partition@0 {
+				label = "littlefs-ext";
+				reg = <0x00000000 0x01000000>;
+			};
+		};
+	};
+};
+
+/* ... else on the XIAO's 2 MB QSPI flash. */
 &p25q16h {
 	partitions {
 		compatible = "fixed-partitions";

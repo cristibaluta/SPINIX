@@ -21,10 +21,14 @@ set(CORE_SRCS
     ${CORE_DIR}/sensors/hall.c
     ${CORE_DIR}/sensors/ld2410c.c
     ${CORE_DIR}/sensors/nmea.c
+    ${CORE_DIR}/sensors/qmc5883l.c
+    ${CORE_DIR}/sensors/vl6180x.c
     ${CORE_DIR}/tasks/task_battery.c
     ${CORE_DIR}/tasks/task_ble.c
     ${CORE_DIR}/tasks/task_buttons.c
+    ${CORE_DIR}/tasks/task_compass.c
     ${CORE_DIR}/tasks/task_gps.c
+    ${CORE_DIR}/tasks/task_power.c
     ${CORE_DIR}/tasks/task_rgb_led.c
     ${CORE_DIR}/tasks/task_speed_cadence.c
     ${CORE_DIR}/tasks/task_storage.c

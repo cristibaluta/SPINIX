@@ -2,45 +2,75 @@
 
 
 ## Layout
-- `core/` app logic and tasks (shared by all MCUs), `platform/<sdk>/` SDK-specific code, `targets/<mcu>/` one buildable project per MCU. See [PLAN.md](PLAN.md).
+- `core/` app logic and tasks (shared by all MCUs), `platform/<sdk>/` SDK-specific code, `targets/<mcu>/` one buildable project per MCU.
 
 ## Hardware
-SpinTX runs on either board; both builds have the same features. Every part is
-optional: a missing one is reported at boot and skipped. All parts run on 3.3 V.
+Main board: Seeed XIAO nRF52840 Sense Plus. The ESP32-C3 build is for bench tests and
+lacks a few features (see below). Every part is optional: a missing one is reported at
+boot and skipped. All parts run on 3.3 V. Wiring diagrams: [docs/schematic.md](docs/schematic.md).
 
 ### Parts
-| Part | What for | Bus | Address / speed |
-|---|---|---|---|
-| AHT20 | temperature, humidity | I2C | 0x38 |
-| DPS310 | air pressure (altitude change, ascent/descent) | I2C | 0x76 |
-| GPS module (any NMEA, e.g. u-blox NEO-6M/M8N) | position, GPS speed, altitude, time | UART, receive only | 9600 baud |
-| Wheel hall sensor (or reed switch) + magnet on a spoke | speed, distance | GPIO, switches to GND | internal pull-up |
-| Crank hall sensor (or reed switch) + magnet on the crank | cadence | GPIO, switches to GND | internal pull-up |
-| Push button | nothing yet (only logs a press) | GPIO, switches to GND | internal pull-up |
-| Status LED | sensor check at boot, purple while a phone is connected | on the board | |
-| Flash for the track log | ride recording (LittleFS) | XIAO: on board; ESP: external SPI | |
-| LD2410C presence radar | planned, not wired yet | GPIO (OUT pin) | |
+| Part | What for | Bus | Address / speed | If missing |
+|---|---|---|---|---|
+| XIAO nRF52840 Sense Plus | MCU, BLE, charger, IMU (wake on motion) | | | Sense without Plus: no D11, so no 3V3_SW switch; plain XIAO: no deep sleep |
+| GEP-M10-DQ GPS (u-blox M10) | position, GPS speed, altitude, time | UART, both ways | 115200 baud from the factory; 9600 and 38400 also tried | no GPS values |
+| - DPS310 (on the GPS module) | air pressure: ascent/descent | I2C | 0x76 | BMP280 used instead |
+| - QMC5883L (on the GPS module) | heading (`D` field) | I2C | 0x0D | no heading |
+| AHT20 + BMP280 board | temperature, humidity; pressure fallback | I2C | 0x38, 0x77 | no temperature/humidity |
+| VL6180X ToF (TOF050C) | cadence: distance to the crank arm | I2C | 0x29 | crank hall sensor used |
+| A3144 hall sensor + magnet on a spoke | speed, distance | GPIO, switches to GND | internal pull-up | no wheel speed |
+| A3144 hall sensor + magnet on the crank | cadence, only without the VL6180X | GPIO, switches to GND | internal pull-up | no cadence |
+| W25Q128FV | ride recording (LittleFS, 16 MB) | SPI | 8 MHz | XIAO's 2 MB QSPI flash used |
+| BQ25570 + solar panel | battery charging from light | on the battery | | USB-C charging only |
+| Push button | nothing yet (only logs a press) | GPIO, switches to GND | internal pull-up | |
+| LD2410C presence radar | planned, not wired yet | GPIO (OUT pin) | | |
 
 Heart rate has a field in the data but no sensor yet.
 
-### Seeed XIAO nRF52840 (current board)
+Notes:
+- The A3144 is rated for 4.5-24 V. At 3.3 V most work, but not all, and each draws
+  about 4 mA all the time. A 3 V part with the same pins (DRV5032, AH180, SI7201)
+  is better. Either way it's powered from 3V3_SW so it's off in deep sleep.
+- The GPS is set to 1 fix per second with NMEA GGA + RMC at boot (UBX messages,
+  RAM only). These haven't been tested on the module yet; if they're rejected, it keeps
+  its own settings (10 fixes per second), which also works.
+- Heading is magnetic, not true north. It's only sent after the bike has turned
+  enough to calibrate (about a full circle), and again after each boot. The GPS module
+  must lie flat with its X axis pointing forward, or `HEADING_OFFSET_DEG` in
+  [core/tasks/task_compass.c](core/tasks/task_compass.c) must be set. QMC5883P chips
+  (ID at another register) aren't supported.
+- DPS310 and BMP280 must have different addresses: 0x76 and 0x77 as set here. Check
+  your boards' SDO pins.
+- Deep sleep after 10 minutes without motion, wheel or crank turning, phone connection
+  or USB. Moving the bike wakes it up (a restart; the ride continues in the same file).
+
+### Seeed XIAO nRF52840 Sense Plus (current board)
 Pins are set in [targets/nrf52840/boards/xiao_ble.overlay](targets/nrf52840/boards/xiao_ble.overlay).
+Build: `west build -b xiao_ble/nrf52840/sense` in `targets/nrf52840`.
 
 | XIAO pin | Connects to |
 |---|---|
-| D0 | wheel hall sensor signal |
-| D1 | crank hall sensor signal |
+| D0 | wheel hall sensor OUT |
+| D1 | crank hall sensor OUT |
 | D2 | button (other side to GND) |
-| D3 | free |
-| D4 (SDA) | AHT20 SDA, DPS310 SDA |
-| D5 (SCL) | AHT20 SCL, DPS310 SCL |
-| D6 (TX) | not connected |
+| D3 | W25Q128 /CS |
+| D4 (SDA) | SDA of the GPS module, the AHT20+BMP280 board and the VL6180X |
+| D5 (SCL) | SCL of the same |
+| D6 (TX) | GPS RX |
 | D7 (RX) | GPS TX |
-| 3V3 | VCC of the sensors and the GPS |
-| GND | GND of everything, other side of the hall sensors and the button |
+| D8 (SCK) | W25Q128 CLK |
+| D9 (MISO) | W25Q128 DO |
+| D10 (MOSI) | W25Q128 DI |
+| D11 (Plus pad) | gate of the 3V3_SW P-MOSFET |
+| 3V3 | source of the 3V3_SW P-MOSFET |
+| 3V3_SW | VCC of every external part |
+| GND | GND of everything |
+| BAT+/BAT- | battery, and the BQ25570 VBAT |
 
-On board: RGB LED (status), 2 MB QSPI flash (track log), battery charger (BAT+/BAT-
-pads on the back). Battery level and charging state are sent to the phone over BLE;
+Free: D12, D13, D14/D15 (NFC pads), D17-D19. Don't use D16 (battery voltage).
+
+On board: RGB LED (status), 2 MB QSPI flash, battery charger (BAT+/BAT- pads on the
+back), LSM6DS3TR-C IMU. Battery level and charging state are sent to the phone over BLE;
 the level is estimated from the voltage, so it's rough, especially while charging.
 On USB with no battery connected the reading is meaningless.
 
@@ -51,8 +81,8 @@ Pins are set in [platform/esp_idf/pins.h](platform/esp_idf/pins.h) and
 
 | GPIO | Connects to |
 |---|---|
-| 5 | AHT20 SDA, DPS310 SDA |
-| 6 | AHT20 SCL, DPS310 SCL |
+| 5 | I2C SDA (same parts as on the XIAO) |
+| 6 | I2C SCL |
 | 20 | GPS TX (UART1 receive; GPIO 20 is also the UART0 console RX) |
 | 9 | button (the board's BOOT button) |
 | 8 | status LED (the board's WS2812) |
@@ -60,8 +90,9 @@ Pins are set in [platform/esp_idf/pins.h](platform/esp_idf/pins.h) and
 | not set | wheel and crank hall sensors: pick free GPIOs and set `PIN_HALL_WHEEL` / `PIN_HALL_CRANK` |
 | 3V3, GND | as on the XIAO |
 
-Not finished on the ESP32-C3: the external flash has no SPI bus pins yet, so track
-recording is off (TODO in `platform/esp_idf/hal_fs.c`). Avoid GPIO 18/19 (USB).
+Not finished on the ESP32-C3: no GPS TX (so the GPS keeps its own settings), no
+BMP280 fallback, no deep sleep, and the external flash has no SPI bus pins yet, so
+track recording is off (TODO in `platform/esp_idf/hal_fs.c`). Avoid GPIO 18/19 (USB).
 `pins.h` still lists e-paper pins from when the display was on SpinTX: the display is
 now on SpinRX.
 

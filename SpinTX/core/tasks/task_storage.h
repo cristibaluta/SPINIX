@@ -11,4 +11,7 @@ void storage_init(void);
 // HAL_ERR_NODEV when recording is off (no data flash).
 int storage_clear_track(void);
 
+// Closes the track file, keeping what was written, and stops recording. Before power off.
+void storage_stop(void);
+
 void task_storage(void *param);

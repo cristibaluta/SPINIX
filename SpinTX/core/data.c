@@ -121,6 +121,21 @@ void data_clear_battery(void) {
     }
 }
 
+void data_set_heading(uint16_t heading_deg) {
+    if (hal_mutex_lock(&s_mutex, LOCK_TIMEOUT_MS) == HAL_OK) {
+        s_data.heading_valid = true;
+        s_data.heading_deg = heading_deg;
+        hal_mutex_unlock(&s_mutex);
+    }
+}
+
+void data_clear_heading(void) {
+    if (hal_mutex_lock(&s_mutex, LOCK_TIMEOUT_MS) == HAL_OK) {
+        s_data.heading_valid = false;
+        hal_mutex_unlock(&s_mutex);
+    }
+}
+
 // returns a full copy — caller works on the copy, not the live data
 bike_data_t data_get_snapshot(void) {
     bike_data_t snapshot = {0};

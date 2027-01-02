@@ -7,7 +7,9 @@
 #include "task_battery.h"
 #include "task_ble.h"
 #include "task_buttons.h"
+#include "task_compass.h"
 #include "task_gps.h"
+#include "task_power.h"
 #include "task_rgb_led.h"
 #include "task_speed_cadence.h"
 #include "task_storage.h"
@@ -29,6 +31,8 @@ HAL_TASK_DEFINE(s_led_task, STACK_DEFAULT);
 HAL_TASK_DEFINE(s_speed_task, STACK_DEFAULT);
 HAL_TASK_DEFINE(s_storage_task, STACK_DEFAULT);
 HAL_TASK_DEFINE(s_battery_task, STACK_DEFAULT);
+HAL_TASK_DEFINE(s_compass_task, STACK_DEFAULT);
+HAL_TASK_DEFINE(s_power_task, STACK_DEFAULT);
 
 static void start(hal_task_t *task, const char *name, hal_task_fn_t fn, hal_prio_t prio) {
     int err = hal_task_start(task, name, fn, NULL, prio);
@@ -51,4 +55,6 @@ void app_start(void) {
     start(&s_speed_task, "speed_cadence", task_speed_cadence, HAL_PRIO_NORMAL);
     start(&s_storage_task, "storage", task_storage, HAL_PRIO_LOW);
     start(&s_battery_task, "battery", task_battery, HAL_PRIO_LOW);
+    start(&s_compass_task, "compass", task_compass, HAL_PRIO_LOW);
+    start(&s_power_task, "power", task_power, HAL_PRIO_LOW);
 }

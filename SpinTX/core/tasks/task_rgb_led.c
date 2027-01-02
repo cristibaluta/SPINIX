@@ -10,7 +10,7 @@ APP_LOG_MODULE(rgb_led);
 
 // Startup sensor check: blink red once per sensor that failed, then stay
 // green (all found), orange (some failed) or red (all failed).
-#define CHECK_TIMEOUT_MS 8000  // GPS reports after 5 s without data
+#define CHECK_TIMEOUT_MS 8000  // GPS reports after trying every baud rate (6 s)
 #define CHECK_POLL_MS    100
 #define BLINK_ON_MS      300
 #define BLINK_OFF_MS     300
