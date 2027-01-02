@@ -15,6 +15,7 @@ struct RideDetailView: View {
     @Environment(RideStore.self) private var rides
     @Environment(StravaClient.self) private var strava
     @State private var route: Route?
+    @State private var gpxURL: URL?
 
     /// The ride prepared for drawing.
     struct Route {
@@ -54,11 +55,17 @@ struct RideDetailView: View {
             .navigationTitle(ride.date.formatted(.dateTime.day().month().year()))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ShareLink(item: rides.gpxURL(day))
+                Menu("Export", systemImage: "square.and.arrow.up") {
+                    ShareLink("FIT file", item: rides.fitURL(day))
+                    if let gpxURL {
+                        ShareLink("GPX file", item: gpxURL)
+                    }
+                }
             }
             .task {
                 guard let track = await rides.track(day) else { return }
                 route = await Task.detached { Self.prepare(track) }.value
+                gpxURL = await rides.exportGPX(track)
             }
         } else {
             ContentUnavailableView("Ride not found", systemImage: "bicycle")

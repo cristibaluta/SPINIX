@@ -141,22 +141,24 @@ final class StravaClient {
 
     // MARK: Upload
 
-    /// Uploads a GPX ride and waits until Strava has processed it. Returns the activity ID.
+    /// Uploads a FIT ride and waits until Strava has processed it. Returns the activity ID.
     /// `externalID` should be unique per ride; Strava rejects duplicates.
-    func uploadRide(gpx: String, externalID: String) async throws -> Int64 {
+    func uploadRide(fit: Data, externalID: String) async throws -> Int64 {
         let boundary = "spinix-\(UUID().uuidString)"
         var body = Data()
-        func field(_ name: String, _ value: String, filename: String? = nil) {
+        func field(_ name: String, _ value: Data, filename: String? = nil) {
             var header = "--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\""
             if let filename {
-                header += "; filename=\"\(filename)\"\r\nContent-Type: application/gpx+xml"
+                header += "; filename=\"\(filename)\"\r\nContent-Type: application/octet-stream"
             }
-            body.append(Data((header + "\r\n\r\n" + value + "\r\n").utf8))
+            body.append(Data((header + "\r\n\r\n").utf8))
+            body.append(value)
+            body.append(Data("\r\n".utf8))
         }
-        field("data_type", "gpx")
-        field("sport_type", "Ride")
-        field("external_id", externalID)
-        field("file", gpx, filename: "\(externalID).gpx")
+        field("data_type", Data("fit".utf8))
+        field("sport_type", Data("Ride".utf8))
+        field("external_id", Data(externalID.utf8))
+        field("file", fit, filename: "\(externalID).fit")
         body.append(Data("--\(boundary)--\r\n".utf8))
 
         var request = URLRequest(url: Self.api.appending(path: "uploads"))

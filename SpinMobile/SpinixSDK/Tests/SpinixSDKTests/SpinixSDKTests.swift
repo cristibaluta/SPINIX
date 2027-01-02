@@ -231,6 +231,38 @@ final class SpinixSDKTests: XCTestCase {
         XCTAssertEqual(planned.first?.segments.first?.first?.gpsSpeedKmh, 20)
     }
 
+    func testFITRoundTrip() {
+        let day = CalendarDay(year: 2026, month: 12, day: 27)
+        let track = Track(day: day, segments: [
+            [
+                TrackPoint(unixTime: 1_798_365_600, latitudeDeg: 45.75372, longitudeDeg: 21.22571, altitudeM: 92.4,
+                           gpsSpeedKmh: 18.1, wheelSpeedKmh: 17.9, cadenceRpm: 80, temperatureC: 21.4,
+                           humidityPct: 48, pressureHpa: 1013.2),
+                TrackPoint(unixTime: 1_798_365_601, latitudeDeg: 45.7538, longitudeDeg: 21.2259, cadenceRpm: 0),
+            ],
+            [TrackPoint(unixTime: 1_798_365_700, latitudeDeg: -0.5, longitudeDeg: -1.25, altitudeM: -3,
+                        temperatureC: -5.5)],
+        ])
+        let file = FIT.activity(track)
+        XCTAssertEqual(Array(file[8..<12]), Array(".FIT".utf8))
+        XCTAssertEqual(FIT.crc(file), 0)
+        XCTAssertEqual(FIT.track(from: file, day: day), track)
+
+        // No sensors: cadence and wheel speed 0 are left out
+        let bare = Track(day: day, segments: [[
+            TrackPoint(unixTime: 1_798_365_600, latitudeDeg: 45, longitudeDeg: 21, wheelSpeedKmh: 0, cadenceRpm: 0),
+        ]])
+        XCTAssertEqual(FIT.track(from: FIT.activity(bare), day: day), Track(day: day, segments: [[
+            TrackPoint(unixTime: 1_798_365_600, latitudeDeg: 45, longitudeDeg: 21),
+        ]]))
+
+        var damaged = file
+        damaged[file.count / 2] ^= 1
+        XCTAssertNil(FIT.track(from: damaged, day: day))
+        XCTAssertNil(FIT.track(from: Array(file.dropLast()), day: day))
+        XCTAssertNil(FIT.track(from: [], day: day))
+    }
+
     func testRideStats() {
         // 0.001° of latitude ≈ 111.2 m; 10 s apart = 40 km/h
         func point(_ t: Int64, _ lat: Double, _ alt: Double) -> TrackPoint {

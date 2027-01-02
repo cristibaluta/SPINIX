@@ -69,7 +69,7 @@ private struct GPXReader {
                     finished.unixTime = time
                     segments[segments.count - 1].append(finished)
                 } else if var finished = point, let speed = plannedSpeedKmh, speed > 0 {
-                    var clock = Double(metadataTime ?? 0)
+                    var clock = Double(metadataTime ?? FIT.epoch)  // FIT can't hold earlier times
                     if let last = plannedClock {
                         clock = last.time + RideStats.distanceM(last.point, finished) / (speed / 3.6)
                     }

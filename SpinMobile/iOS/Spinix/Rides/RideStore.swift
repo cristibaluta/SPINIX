@@ -7,7 +7,7 @@ import Foundation
 import Observation
 import SpinixSDK
 
-/// One day of riding, saved on the phone as a GPX file.
+/// One day of riding, saved on the phone as a FIT file.
 struct Ride: Codable, Identifiable, Hashable {
     var day: CalendarDay
     var stats: RideStats
@@ -27,8 +27,8 @@ struct Ride: Codable, Identifiable, Hashable {
     }
 }
 
-/// The saved rides: Application Support/Rides/<day>.gpx plus an index (rides.json) with
-/// the totals and Strava state, so the list opens without reading every GPX file.
+/// The saved rides: Application Support/Rides/<day>.fit plus an index (rides.json) with
+/// the totals and Strava state, so the list opens without reading every ride file.
 @MainActor
 @Observable
 final class RideStore {
@@ -62,21 +62,45 @@ final class RideStore {
         rides.first { $0.day == day }
     }
 
-    func gpxURL(_ day: CalendarDay) -> URL {
-        Self.folder.appending(path: "\(day).gpx")
+    func fitURL(_ day: CalendarDay) -> URL {
+        Self.folder.appending(path: "\(day).fit")
     }
 
     /// Reads a saved ride back.
     func track(_ day: CalendarDay) async -> Track? {
-        let url = gpxURL(day)
+        let url = fitURL(day)
         return await Task.detached {
-            (try? String(contentsOf: url, encoding: .utf8)).flatMap { GPX.tracks(from: $0).first }
+            (try? Data(contentsOf: url)).flatMap { FIT.track(from: [UInt8]($0), day: day) }
+        }.value
+    }
+
+    /// Writes a GPX copy of a ride to share, in the temporary folder.
+    func exportGPX(_ track: Track) async -> URL? {
+        await Task.detached {
+            let url = URL.temporaryDirectory.appending(path: "\(track.day).gpx")
+            let gpx = GPX.document([track], creator: "SpinTX")
+            return (try? Data(gpx.utf8).write(to: url, options: .atomic)) == nil ? nil : url
+        }.value
+    }
+
+    /// Rides used to be saved as GPX: saves those as FIT too.
+    func convertGPXRides() async {
+        let folder = Self.folder
+        let days = rides.map(\.day)
+        await Task.detached {
+            for day in days {
+                let fit = folder.appending(path: "\(day).fit")
+                guard !FileManager.default.fileExists(atPath: fit.path),
+                      let text = try? String(contentsOf: folder.appending(path: "\(day).gpx"), encoding: .utf8),
+                      let track = GPX.tracks(from: text).first else { continue }
+                try? Data(FIT.activity(track)).write(to: fit, options: .atomic)
+            }
         }.value
     }
 
     // MARK: Import
 
-    /// Splits the SpinTX track file into days and saves each as GPX. Finished rides and
+    /// Splits the SpinTX track file into days and saves each as FIT. Finished rides and
     /// rides already on Strava are kept as they are.
     func importTrackFile(_ text: String) async {
         isImporting = true
@@ -89,9 +113,8 @@ final class RideStore {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             var imported: [(CalendarDay, RideStats)] = []
             for track in TrackFile.tracksByDay(text, utcOffsetSeconds: offset) where !keep.contains(track.day) {
-                let gpx = GPX.document([track], creator: "SpinTX")
                 do {
-                    try Data(gpx.utf8).write(to: folder.appending(path: "\(track.day).gpx"), options: .atomic)
+                    try Data(FIT.activity(track)).write(to: folder.appending(path: "\(track.day).fit"), options: .atomic)
                     imported.append((track.day, RideStats(track)))
                 } catch {
                     continue
@@ -131,8 +154,7 @@ final class RideStore {
                 guard let first = track.segments.first?.first else { continue }
                 track.day = CalendarDay(unixTime: first.unixTime, utcOffsetSeconds: offset)
                 guard !existing.contains(track.day), !imported.contains(where: { $0.0 == track.day }) else { continue }
-                let gpx = GPX.document([track], creator: "SpinTX")
-                guard (try? Data(gpx.utf8).write(to: folder.appending(path: "\(track.day).gpx"), options: .atomic)) != nil else {
+                guard (try? Data(FIT.activity(track)).write(to: folder.appending(path: "\(track.day).fit"), options: .atomic)) != nil else {
                     continue
                 }
                 imported.append((track.day, RideStats(track)))
@@ -170,8 +192,8 @@ final class RideStore {
         defer { uploading.remove(day) }
 
         do {
-            let gpx = try String(contentsOf: gpxURL(day), encoding: .utf8)
-            let activityID = try await strava.uploadRide(gpx: gpx, externalID: "spintx-\(day)")
+            let fit = try Data(contentsOf: fitURL(day))
+            let activityID = try await strava.uploadRide(fit: fit, externalID: "spintx-\(day)")
             setStravaActivity(activityID, for: day)
         } catch StravaClient.StravaError.processing(let message) where Self.duplicateActivityID(message) != nil {
             // Sent before (e.g. from another phone): link to the existing activity.

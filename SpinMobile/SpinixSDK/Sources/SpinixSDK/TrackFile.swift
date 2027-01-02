@@ -9,10 +9,12 @@ public struct TrackPoint: Equatable, Sendable {
     public var wheelSpeedKmh: Double?
     public var cadenceRpm: Int?
     public var temperatureC: Double?
+    public var humidityPct: Int?
+    public var pressureHpa: Double?
 
     public init(unixTime: Int64, latitudeDeg: Double, longitudeDeg: Double, altitudeM: Double? = nil,
                 gpsSpeedKmh: Double? = nil, wheelSpeedKmh: Double? = nil, cadenceRpm: Int? = nil,
-                temperatureC: Double? = nil) {
+                temperatureC: Double? = nil, humidityPct: Int? = nil, pressureHpa: Double? = nil) {
         self.unixTime = unixTime
         self.latitudeDeg = latitudeDeg
         self.longitudeDeg = longitudeDeg
@@ -21,6 +23,8 @@ public struct TrackPoint: Equatable, Sendable {
         self.wheelSpeedKmh = wheelSpeedKmh
         self.cadenceRpm = cadenceRpm
         self.temperatureC = temperatureC
+        self.humidityPct = humidityPct
+        self.pressureHpa = pressureHpa
     }
 
     /// nil without time or position.
@@ -30,7 +34,8 @@ public struct TrackPoint: Equatable, Sendable {
         }
         self.init(unixTime: time, latitudeDeg: lat, longitudeDeg: lon, altitudeM: values.altitudeM,
                   gpsSpeedKmh: values.gpsSpeedKmh, wheelSpeedKmh: values.wheelSpeedKmh,
-                  cadenceRpm: values.cadenceRpm, temperatureC: values.temperatureC)
+                  cadenceRpm: values.cadenceRpm, temperatureC: values.temperatureC,
+                  humidityPct: values.humidityPct, pressureHpa: values.pressureHpa)
     }
 }
 

@@ -35,6 +35,7 @@ struct SpinixApp: App {
                     }
                 }
                 .task(id: strava.isConnected) {
+                    await rides.convertGPXRides()
                     #if DEBUG
                     await rides.importBundledGPX()
                     #endif
