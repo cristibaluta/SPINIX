@@ -5,6 +5,10 @@ Board: Seeed XIAO nRF52840 Sense Plus. Pins match
 Every external part runs from **3V3_SW**, a 3.3 V rail the firmware switches off before
 deep sleep, so the sensors don't drain the battery while the bike is parked.
 
+KiCad 9 schematic: [hardware/spintx.kicad_pro](../hardware/spintx.kicad_pro)
+(PDF: [hardware/spintx.pdf](../hardware/spintx.pdf)). The drawings below are a quick
+reference; the KiCad sheet is the reference when they differ.
+
 ## Overview
 
 ```
@@ -68,7 +72,8 @@ off while the nRF is in deep sleep (its pins float in System OFF).
 - DPS310 and BMP280 must not share an address. The firmware uses the DPS310 at 0x76
   and falls back to the BMP280 at 0x77. If your BMP280 board answers at 0x76
   (SDO to GND), change its SDO jumper to VCC.
-- TOF050C: leave GPIO0/SHDN unconnected (the board pulls it up) or tie to 3V3_SW.
+- TOF050C: tie SHUT (VL6180X GPIO0/CE) to 3V3_SW; INT (GPIO1) is not used. The pin
+  order differs between boards: check the silkscreen.
 
 ## GPS (GEP-M10-DQ)
 
@@ -93,11 +98,11 @@ off while the nRF is in deep sleep (its pins float in System OFF).
   W25Q128FV (SOIC-8)             XIAO
   1 /CS  ----------------------- D3
   2 DO   ----------------------- D9 (MISO)
-  3 /WP  ---- 3V3_SW
+  3 /WP  ---- [10k] ---- 3V3_SW
   4 GND  ----------------------- GND
   5 DI   ----------------------- D10 (MOSI)
   6 CLK  ----------------------- D8 (SCK)
-  7 /HOLD ---- 3V3_SW
+  7 /HOLD ---- (same 10k as /WP)
   8 VCC  ---- 3V3_SW ---[100nF]--- GND (at the chip)
 ```
 
@@ -142,35 +147,40 @@ charger (BQ25101) already handles USB-C. Both chargers can be connected to the b
 at the same time.
 
 ```
-  Solar panel +  --------------- VIN_DC
+  Solar panel +  --------------- VIN_DC ---[4.7uF]--- GND
   Solar panel -  --------------- VSS (GND)
+  LBOOST --[22uH]--------------- VIN_DC
 
   VOC_SAMP --------------------- VSTOR         (MPPT at 80% of the panel Voc)
   VREF_SAMP ---[10nF]----------- GND
-  VSTOR ---[4.7uF]-------------- GND
-  VIN_DC ---[4.7uF]------------- GND
-  LBOOST --[22uH]--------------- VIN_DC
+  VSTOR ---[4.7uF]---[100nF]---- GND
   EN (active low) -------------- GND           (always on)
-  VBAT ---+--------------------- battery +  ==  XIAO BAT+
-          +--[100uF]------------ GND
-  VSS -------------------------- battery -  ==  XIAO BAT-
+  VBAT ------------------------- battery +  ==  XIAO BAT+
+  VSS, NC pins, PowerPAD ------- battery -  ==  XIAO BAT-
 
-  Battery overvoltage (stop charging at 4.18 V):
-  VRDIV ---[ROV2 5.6M]---+--- VBAT_OV
-                         |
-                    [ROV1 4.3M]
-                         |
-                        GND
-  VBAT_OV = 1.5 x 1.21 V x (1 + 5.6/4.3) = 4.18 V
+  Battery overvoltage (stop charging at 4.18 V), TI's values:
+  VRDIV ---[ROV2 7.32M]---+--- VBAT_OV
+                          |
+                     [ROV1 5.62M]
+                          |
+                         GND
+  VBAT_OV = 1.5 x 1.21 V x (1 + 7.32/5.62) = 4.18 V
+  VBAT_UV (discharge limit) is set inside the chip: no divider.
 
-  VOUT / buck (BQ25570 only): leave OFF (VOUT_EN to GND), VOUT unconnected.
-  OK_PROG / OK_HYST: not needed; tie per the datasheet's "not used" notes.
+  Buck: off. VOUT_EN ----------- GND
+    LBUCK --[10uH]-- VOUT ---[22uF]--- GND, VOUT not connected to anything else
+    VRDIV ---[ROUT2 4.22M]--- VOUT_SET ---[ROUT1 8.66M]--- GND
+    (parts as in TI's typical application, so no pin is left undefined)
+
+  OK_HYST, OK_PROG ------------- GND           (not used)
+  VBAT_OK ---------------------- not connected
 ```
 
 - Panel Voc must be below 5.1 V (the input limit). A 5 V "6 V" panel is too much; use
   a 4-5 V Voc panel (e.g. a 3-4 cell small panel).
-- Use a protected LiPo (with a PCM board): the BQ25570 has no discharge cut-off on VBAT
-  when VOUT is unused.
+- The LiPo counts as the 100 µF minimum on VBAT; no extra capacitor is needed.
+- Use a protected LiPo (with a PCM board): the BQ25570's discharge limit only covers
+  its own output, and the XIAO draws from the battery directly.
 - Most BQ25570 breakout boards (e.g. the ones sold as "BQ25570 module") already have
   the inductor, caps and divider; check the divider values give about 4.2 V.
 - The XIAO's charge LED and the firmware's charging state show USB charging only; solar

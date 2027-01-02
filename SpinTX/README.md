@@ -7,7 +7,8 @@
 ## Hardware
 Main board: Seeed XIAO nRF52840 Sense Plus. The ESP32-C3 build is for bench tests and
 lacks a few features (see below). Every part is optional: a missing one is reported at
-boot and skipped. All parts run on 3.3 V. Wiring diagrams: [docs/schematic.md](docs/schematic.md).
+boot and skipped. All parts run on 3.3 V. Wiring diagrams: [docs/schematic.md](docs/schematic.md);
+KiCad 9 schematic: [hardware/spintx.kicad_pro](hardware/spintx.kicad_pro) ([PDF](hardware/spintx.pdf)).
 
 ### Parts
 | Part | What for | Bus | Address / speed | If missing |
